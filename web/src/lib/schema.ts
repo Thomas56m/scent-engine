@@ -84,6 +84,8 @@ export interface Perfume {
   /** Popularidad amortiguada: ln(1 + votos) / ln(1 + votos_max), en [0, 1]. */
   pop: number
   v: SparseVector
+  /** Pesos enteros originales (peso × weightScale): permiten reconstruir la pirámide olfativa. */
+  raw: readonly number[]
 }
 
 export interface PerfumeDb {
@@ -92,6 +94,8 @@ export interface PerfumeDb {
   source: string
   sourceUrl: string
   ratingScale: number
+  weightScale: number
+  weights: PerfumeDbWire['weights']
   vocab: readonly string[]
   perfumes: readonly Perfume[]
 }
@@ -113,6 +117,7 @@ export function hydrate(wire: PerfumeDbWire): PerfumeDb {
         votes,
         pop: maxLog > 0 ? Math.log1p(votes) / maxLog : 0,
         v: { i: idx, w: weights.map((w) => w / length) },
+        raw: weights,
       }
     },
   )
@@ -122,6 +127,8 @@ export function hydrate(wire: PerfumeDbWire): PerfumeDb {
     source: wire.source,
     sourceUrl: wire.sourceUrl,
     ratingScale: wire.ratingScale,
+    weightScale: wire.weightScale,
+    weights: wire.weights,
     vocab: wire.vocab,
     perfumes,
   }

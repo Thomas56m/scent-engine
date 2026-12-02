@@ -224,24 +224,32 @@ export function rank(
   }
 
   candidates.sort((a, b) => b.score - a.score)
-  const pool = candidates.slice(0, opts.poolSize)
+  const pool = candidates.slice(0, opts.poolSize).map((rec) => ({ rec, map: toMap(rec.perfume.v), maxSim: 0 }))
   const selected: Recommendation[] = []
 
-  // Maximal Marginal Relevance: evita que las recomendaciones se parezcan entre sí.
+  // Maximal Marginal Relevance: evita que las recomendaciones se parezcan entre sí. La similitud
+  // máxima de cada candidato con lo ya elegido se actualiza de forma incremental (O(k · pool)).
   while (selected.length < opts.k && pool.length > 0) {
     let bestIdx = -1
     let bestValue = -Infinity
     for (const [idx, cand] of pool.entries()) {
-      const maxSim = selected.reduce((m, s) => Math.max(m, cosine(cand.perfume.v, s.perfume.v)), 0)
-      if (maxSim >= opts.tauPicked) continue
-      const value = opts.lambda * cand.score - (1 - opts.lambda) * maxSim
+      if (cand.maxSim >= opts.tauPicked) continue
+      const value = opts.lambda * cand.rec.score - (1 - opts.lambda) * cand.maxSim
       if (value > bestValue) {
         bestValue = value
         bestIdx = idx
       }
     }
     if (bestIdx === -1) break
-    selected.push(...pool.splice(bestIdx, 1))
+    const [picked] = pool.splice(bestIdx, 1)
+    if (!picked) break
+    selected.push(picked.rec)
+    const pickedNorm = norm(picked.rec.perfume.v)
+    for (const cand of pool) {
+      const candNorm = norm(cand.rec.perfume.v)
+      const sim = pickedNorm === 0 || candNorm === 0 ? 0 : dot(picked.map, cand.rec.perfume.v) / (pickedNorm * candNorm)
+      if (sim > cand.maxSim) cand.maxSim = sim
+    }
   }
   return selected
 }

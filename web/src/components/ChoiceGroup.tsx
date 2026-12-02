@@ -8,6 +8,8 @@ interface Choice<T extends string> {
 
 interface Props<T extends string> {
   legend: string
+  /** Aclaración visible junto a la leyenda (por ejemplo, "estimado"). */
+  note?: string
   value: T | null
   choices: readonly Choice<T>[]
   onChange: (value: T | null) => void
@@ -15,7 +17,7 @@ interface Props<T extends string> {
 }
 
 /** Grupo de botones de opción (radios nativos, accesibles por teclado) con opción "Cualquiera". */
-export function ChoiceGroup<T extends string>({ legend, value, choices, onChange, anyLabel = 'Cualquiera' }: Props<T>) {
+export function ChoiceGroup<T extends string>({ legend, note, value, choices, onChange, anyLabel = 'Cualquiera' }: Props<T>) {
   const name = useId()
   const all: readonly { value: T | null; label: string; icon?: Choice<T>['icon'] }[] = [
     { value: null, label: anyLabel },
@@ -23,14 +25,17 @@ export function ChoiceGroup<T extends string>({ legend, value, choices, onChange
   ]
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 text-sm font-medium">{legend}</legend>
+      <legend className="mb-3 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
+        {legend}
+        {note && <span className="text-sm font-normal text-muted">{note}</span>}
+      </legend>
       <div className="flex flex-wrap gap-2">
         {all.map((c) => {
           const Icon = c.icon
           return (
             <label
               key={c.value ?? '__any'}
-              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 px-3 py-1.5 text-sm select-none hover:border-amber-600 has-checked:border-amber-600 has-checked:bg-amber-600 has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-amber-600/40 dark:border-stone-700"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-line-strong px-4 text-sm transition-colors duration-150 select-none hover:border-ink has-checked:border-ink has-checked:bg-ink has-checked:text-canvas has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-accent"
             >
               <input
                 type="radio"

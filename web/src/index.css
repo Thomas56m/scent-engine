@@ -1,6 +1,195 @@
 @import 'tailwindcss';
 
+/*
+ * Fuentes autoalojadas (SIL OFL 1.1), servidas desde /assets: sin CDNs ni orígenes de terceros.
+ * Solo los subconjuntos latin y latin-ext que necesita el español.
+ */
+@font-face {
+  font-family: 'Fraunces Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-opsz-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Fraunces Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-ext-opsz-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Fraunces Variable';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-opsz-italic.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Instrument Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Instrument Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/*
+ * Tokens semánticos. Contraste verificado (WCAG 2.2 AA) en claro y oscuro:
+ * texto ≥ 4,5:1 sobre canvas/surface/sunken/accent-soft; bordes de controles (line-strong) ≥ 3:1.
+ * "invert" es el bloque obsidiana (en modo oscuro, marfil).
+ */
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+  --se-canvas: #f4ede1;
+  --se-surface: #fbf8f2;
+  --se-sunken: #ebe2d3;
+  --se-ink: #16120f;
+  --se-muted: #5c5046;
+  --se-accent: #9e3d18;
+  --se-on-accent: #fff8ee;
+  --se-accent-soft: #f1dcc6;
+  --se-line: #d8cbb7;
+  --se-line-strong: #8a7765;
+  --se-invert: #16120f;
+  --se-invert-ink: #f4ede1;
+  --se-invert-muted: #c2b4a2;
+  --se-invert-accent: #e39a5f;
+  --se-danger: #9f2318;
+  --se-ok: #2e6537;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --se-canvas: #110e0c;
+    --se-surface: #1c1815;
+    --se-sunken: #27211c;
+    --se-ink: #f1e9dc;
+    --se-muted: #b9ab99;
+    --se-accent: #e39a5f;
+    --se-on-accent: #16120f;
+    --se-accent-soft: #3d2819;
+    --se-line: #3a322b;
+    --se-line-strong: #85766a;
+    --se-invert: #f1e9dc;
+    --se-invert-ink: #16120f;
+    --se-invert-muted: #5c5046;
+    --se-invert-accent: #9e3d18;
+    --se-danger: #f29384;
+    --se-ok: #8fcb9c;
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--se-canvas);
+  --color-surface: var(--se-surface);
+  --color-sunken: var(--se-sunken);
+  --color-ink: var(--se-ink);
+  --color-muted: var(--se-muted);
+  --color-accent: var(--se-accent);
+  --color-on-accent: var(--se-on-accent);
+  --color-accent-soft: var(--se-accent-soft);
+  --color-line: var(--se-line);
+  --color-line-strong: var(--se-line-strong);
+  --color-invert: var(--se-invert);
+  --color-invert-ink: var(--se-invert-ink);
+  --color-invert-muted: var(--se-invert-muted);
+  --color-invert-accent: var(--se-invert-accent);
+  --color-danger: var(--se-danger);
+  --color-ok: var(--se-ok);
+  --font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'Instrument Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    background: var(--se-canvas);
+    color: var(--se-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  ::selection {
+    background: var(--se-accent);
+    color: var(--se-on-accent);
+  }
+
+  /* Foco siempre visible con teclado: anillo de 2 px con separación, en cualquier fondo. */
+  :focus-visible {
+    outline: 2px solid var(--se-accent);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  .on-invert :focus-visible {
+    outline-color: var(--se-invert-accent);
+  }
+
+  [id] {
+    scroll-margin-top: 5.5rem;
+  }
+}
+
+@utility font-display-tight {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.035em;
+  line-height: 0.9;
+}
+
+@utility eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* Entrada suave de tarjetas y paneles. Desactivada con prefers-reduced-motion. */
+@keyframes se-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility animate-rise {
+  animation: se-rise 480ms var(--ease-out-soft) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(10 8 6 / 0.62);
 }

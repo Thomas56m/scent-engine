@@ -25,7 +25,8 @@ export function createBackup(collection: readonly string[], preferences: Prefere
     app: 'scent-engine',
     kind: 'backup',
     version: 1,
-    exportedAt: new Date().toISOString(),
+    // Minimización: solo la fecha (sin hora) en que se generó el respaldo.
+    exportedAt: `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`,
     collection: [...new Set(collection)],
     preferences,
   }

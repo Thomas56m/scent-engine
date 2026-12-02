@@ -1,108 +1,125 @@
-import { Gem, Info, Moon, Sparkles, SunMedium } from 'lucide-react'
-import { SEASON_LABELS, type ContextIndex } from '../lib/context'
+import { useRef, useState } from 'react'
+import { Info } from 'lucide-react'
+import type { ContextIndex } from '../lib/context'
 import type { Recommendation } from '../lib/engine'
-import { count, percent, perfumeLabel } from '../lib/format'
+import { count } from '../lib/format'
+import { pyramidOf } from '../lib/pyramid'
+import type { PerfumeDb } from '../lib/schema'
+import { Pagination } from './Pagination'
+import { RecommendationCard } from './RecommendationCard'
+import { scrollToElement } from './ui'
+
+export const PAGE_SIZE = 12
 
 interface Props {
   items: readonly Recommendation[]
   contexts: ContextIndex
-  ratingScale: number
+  db: Pick<PerfumeDb, 'vocab' | 'weights' | 'weightScale' | 'ratingScale'>
   hasCollection: boolean
   hasContext: boolean
-  onOpenLegal: () => void
+  /** Hay un recálculo en curso (los controles se aplican en diferido). */
+  pending: boolean
 }
 
-/** Umbral orientativo: el pipeline exige ≥ 30 votos; la mediana del dataset ronda 84. */
-const FEW_VOTES = 100
+export function Recommendations({ items, contexts, db, hasCollection, hasContext, pending }: Props) {
+  // La página vuelve a 1 cuando cambian los resultados (colección o filtros): se ajusta en render.
+  const [paging, setPaging] = useState({ items, page: 1 })
+  const page = paging.items === items ? paging.page : 1
+  if (paging.items !== items) setPaging({ items, page: 1 })
 
-export function Recommendations({ items, contexts, ratingScale, hasCollection, hasContext, onOpenLegal }: Props) {
+  const sectionRef = useRef<HTMLElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+
+  const total = items.length
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
+  const to = Math.min(total, page * PAGE_SIZE)
+  const visible = items.slice(from - 1, to)
+
+  const goTo = (next: number) => {
+    const clamped = Math.min(pageCount, Math.max(1, next))
+    if (clamped === page) return
+    setPaging({ items, page: clamped })
+    // Desplazamiento suave al inicio de la grilla y foco en el título para teclado y lectores.
+    scrollToElement(sectionRef.current)
+    headingRef.current?.focus({ preventScroll: true })
+  }
+
   return (
-    <section aria-labelledby="recs-title" className="flex flex-col gap-3">
-      <h2 id="recs-title" className="flex items-center gap-2 text-lg font-semibold">
-        <Sparkles className="size-5 text-amber-600" aria-hidden /> Recomendados para ti
-      </h2>
-      <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-        <span>
-          Sugerencias estadísticas y orientativas, sin relación comercial con las marcas. Antes de comprar, prueba una
-          muestra o decant en tu piel: cualquier perfume puede causar irritación o alergias.{' '}
-          <button type="button" onClick={onOpenLegal} className="underline">
-            Más información
-          </button>
-        </span>
-      </p>
+    <section id="recomendados" ref={sectionRef} aria-labelledby="recs-title" aria-busy={pending} className="flex flex-col gap-8">
+      <header className="flex flex-col gap-4 border-b border-ink pb-6 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="eyebrow text-accent">IV. Selección</p>
+          <h2 id="recs-title" ref={headingRef} tabIndex={-1} className="font-display-tight mt-2 text-5xl outline-none sm:text-7xl">
+            Recomendados
+          </h2>
+        </div>
+        <p className="text-sm text-muted tabular-nums" role="status" aria-live="polite">
+          {total > 0
+            ? `Mostrando ${from}–${to} de ${count(total)} fragancias${pageCount > 1 ? ` · página ${page} de ${pageCount}` : ''}`
+            : ''}
+        </p>
+      </header>
+
+      <div className="flex flex-col gap-3 rounded-3xl bg-accent-soft px-5 py-4 text-sm lg:flex-row lg:items-start lg:gap-6">
+        <p className="flex items-start gap-2">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            Sugerencias estadísticas y orientativas, sin relación comercial con las marcas. Antes de comprar, prueba una
+            muestra o decant en tu piel.{' '}
+            <a href="#advertencia-dermatologica" className="font-semibold underline underline-offset-4">
+              Leer la advertencia dermatológica
+            </a>
+          </span>
+        </p>
+        <details className="group shrink-0 lg:max-w-sm">
+          <summary className="cursor-pointer font-semibold underline-offset-4 hover:underline">¿Cómo se calculan los puntajes?</summary>
+          <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-muted">
+            <li>
+              <strong className="text-ink">Similitud:</strong> coseno entre las notas y acordes del perfume y el perfil promedio
+              de tu colección.
+            </li>
+            <li>
+              <strong className="text-ink">Novedad:</strong> 1 menos la similitud con el perfume más parecido que ya tienes.
+            </li>
+            <li>
+              <strong className="text-ink">Encaje:</strong> afinidad estimada con el clima, momento o estilo elegidos.
+            </li>
+            <li>
+              <strong className="text-ink">Calificación:</strong> media de la comunidad Parfumo en su escala original (0 a{' '}
+              {db.ratingScale}); no la verifica ni la modifica Scent Engine.
+            </li>
+          </ul>
+        </details>
+      </div>
 
       {!hasCollection && !hasContext ? (
-        <p className="text-sm text-stone-500">Añade perfumes a tu colección o elige un clima, momento o estilo.</p>
-      ) : items.length === 0 ? (
-        <p className="text-sm text-stone-500">
+        <p className="rounded-3xl border border-dashed border-line-strong px-6 py-10 text-center text-muted">
+          Añade perfumes a <a href="#coleccion" className="font-semibold text-ink underline underline-offset-4">tu colección</a> o
+          elige un clima, momento o estilo para ver recomendaciones.
+        </p>
+      ) : total === 0 ? (
+        <p className="rounded-3xl border border-dashed border-line-strong px-6 py-10 text-center text-muted">
           Ningún perfume cumple todos los filtros. Prueba a bajar el nivel de novedad o a quitar notas de la lista negra.
         </p>
       ) : (
-        <ol className="flex flex-col gap-2">
-          {items.map((r, n) => {
-            const ctx = contexts.get(r.perfume.id)
-            const p = r.perfume
-            return (
-              <li key={p.id} className="flex flex-col gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3 dark:border-stone-800 dark:bg-stone-900">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-medium">
-                      <span className="mr-1.5 text-stone-400 tabular-nums">{n + 1}.</span>
-                      {perfumeLabel(p)}
-                    </p>
-                    <p className="text-sm text-stone-500">{p.brand}</p>
-                  </div>
-                  <div className="shrink-0 text-right text-sm tabular-nums">
-                    {hasCollection && <p>{percent(r.affinity)} afinidad</p>}
-                    {r.contextFit !== null && <p className="text-stone-500">{percent(r.contextFit)} contexto</p>}
-                  </div>
-                </div>
-
-                {ctx && (
-                  <ul className="flex flex-wrap gap-1.5 text-xs" aria-label="Características estimadas">
-                    {ctx.accords.slice(0, 3).map((a) => (
-                      <li key={a} className="rounded-full bg-stone-100 px-2 py-0.5 dark:bg-stone-800">
-                        {a}
-                      </li>
-                    ))}
-                    {ctx.seasons.map((s) => (
-                      <li key={s} className="rounded-full border border-stone-200 px-2 py-0.5 text-stone-600 dark:border-stone-700 dark:text-stone-400">
-                        {SEASON_LABELS[s]}
-                      </li>
-                    ))}
-                    {ctx.times.map((t) => (
-                      <li key={t} className="flex items-center gap-1 rounded-full border border-stone-200 px-2 py-0.5 text-stone-600 dark:border-stone-700 dark:text-stone-400">
-                        {t === 'day' ? <SunMedium className="size-3" aria-hidden /> : <Moon className="size-3" aria-hidden />}
-                        {t === 'day' ? 'Día' : 'Noche'}
-                      </li>
-                    ))}
-                    {p.votes < FEW_VOTES && (
-                      <li className="flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-violet-800 dark:bg-violet-950 dark:text-violet-300">
-                        <Gem className="size-3" aria-hidden /> Poco conocido
-                      </li>
-                    )}
-                  </ul>
-                )}
-
-                <p className="text-xs text-stone-500">
-                  {p.rating !== null && (
-                    <>
-                      {p.rating.toLocaleString('es-CO')}/{ratingScale} en Parfumo ·{' '}
-                    </>
-                  )}
-                  {count(p.votes)} votos
-                  {r.nearest && (
-                    <>
-                      {' '}
-                      · Más parecido en tu colección: {r.nearest.perfume.name} ({percent(r.nearest.similarity)})
-                    </>
-                  )}
-                </p>
+        <>
+          <ol start={from} className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-label={`Fragancias ${from} a ${to}`}>
+            {visible.map((r, n) => (
+              <li key={r.perfume.id} className="min-w-0">
+                <RecommendationCard
+                  rec={r}
+                  rank={from + n}
+                  ctx={contexts.get(r.perfume.id)}
+                  pyramid={pyramidOf(r.perfume, db)}
+                  ratingScale={db.ratingScale}
+                  hasCollection={hasCollection}
+                />
               </li>
-            )
-          })}
-        </ol>
+            ))}
+          </ol>
+          <Pagination page={page} pageCount={pageCount} onChange={goTo} label="Paginación de recomendaciones" />
+        </>
       )}
     </section>
   )

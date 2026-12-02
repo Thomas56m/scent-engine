@@ -17,6 +17,7 @@ import type { Perfume } from '../lib/schema'
 import { normalize, search, type SearchEntry } from '../lib/search'
 import { ChoiceGroup } from './ChoiceGroup'
 import { Combobox, type ComboboxOption } from './Combobox'
+import { iconButton, panel } from './ui'
 
 interface Props {
   prefs: Preferences
@@ -70,105 +71,118 @@ export function FiltersPanel({ prefs, onChange, vocab, perfumes }: Props) {
   }
 
   return (
-    <section aria-labelledby="filters-title" className="flex flex-col gap-5 rounded-2xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900">
-      <div>
-        <h2 id="filters-title" className="text-lg font-semibold">
-          ¿Qué buscas?
-        </h2>
-        <p className="text-xs text-stone-500">
-          Clima, momento y estilo se estiman a partir de los acordes principales de cada perfume.
+    <section aria-labelledby="filters-title" className={`${panel} flex flex-col gap-8 p-6 sm:p-8`}>
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="eyebrow text-accent">III. Contexto</p>
+          <h2 id="filters-title" className="font-display-tight mt-2 text-4xl sm:text-5xl">
+            Afinar la búsqueda
+          </h2>
+        </div>
+        <p className="max-w-md text-sm text-muted">
+          Clima, momento del día y estilo no vienen de la fuente: son estimaciones calculadas a partir de los acordes
+          principales de cada perfume.
         </p>
-      </div>
+      </header>
 
-      <ChoiceGroup
-        legend="Estación o clima"
-        value={prefs.season}
-        onChange={(season) => onChange({ season })}
-        choices={SEASONS.map((id) => ({ value: id, label: SEASON_LABELS[id], icon: SEASON_ICONS[id] }))}
-      />
-      <ChoiceGroup
-        legend="Momento del día"
-        value={prefs.time}
-        onChange={(time) => onChange({ time })}
-        choices={TIMES.map((id) => ({ value: id, label: TIME_LABELS[id], icon: TIME_ICONS[id] }))}
-      />
-      <ChoiceGroup
-        legend="Perfil o estilo"
-        value={prefs.style}
-        onChange={(style) => onChange({ style })}
-        choices={STYLES.map((id) => ({ value: id, label: STYLE_LABELS[id] }))}
-      />
+      <div className="grid gap-8 lg:grid-cols-3">
+        <div className="flex flex-col gap-7">
+          <ChoiceGroup
+            legend="Estación o clima"
+            note="(estimado)"
+            value={prefs.season}
+            onChange={(season) => onChange({ season })}
+            choices={SEASONS.map((id) => ({ value: id, label: SEASON_LABELS[id], icon: SEASON_ICONS[id] }))}
+          />
+          <ChoiceGroup
+            legend="Momento del día"
+            note="(estimado)"
+            value={prefs.time}
+            onChange={(time) => onChange({ time })}
+            choices={TIMES.map((id) => ({ value: id, label: TIME_LABELS[id], icon: TIME_ICONS[id] }))}
+          />
+        </div>
 
-      <div className="flex flex-col gap-2">
-        <Combobox
-          label={
-            <span className="flex items-center gap-1.5">
-              <Ban className="size-4" aria-hidden /> Lista negra: notas o acordes que no quieres
+        <div className="flex flex-col gap-7">
+          <ChoiceGroup
+            legend="Perfil o estilo"
+            note="(estimado)"
+            value={prefs.style}
+            onChange={(style) => onChange({ style })}
+            choices={STYLES.map((id) => ({ value: id, label: STYLE_LABELS[id] }))}
+          />
+          <div className="flex flex-col gap-3">
+            <Combobox
+              label={
+                <span className="flex items-center gap-1.5">
+                  <Ban className="size-4" aria-hidden /> Lista negra: notas o acordes que no quieres
+                </span>
+              }
+              hint="Las notas aparecen con su nombre original en inglés, como en la fuente."
+              placeholder="Ej.: oud, vanilla, patchouli, dulce…"
+              getOptions={getOptions}
+              onSelect={toggleTerm}
+              activeLabel="Quitar"
+              inactiveLabel={full ? 'Límite' : 'Excluir'}
+            />
+            {prefs.blacklist.length > 0 && (
+              <ul className="flex flex-wrap gap-2" aria-label={`Notas y acordes excluidos (${prefs.blacklist.length})`}>
+                {prefs.blacklist.map((term) => (
+                  <li key={term} className="flex items-center gap-1 rounded-full border border-danger py-1 pr-1 pl-4 text-sm text-danger">
+                    {vocabLabel(term)}
+                    <button
+                      type="button"
+                      onClick={() => toggleTerm(term)}
+                      className={iconButton}
+                      aria-label={`Volver a permitir ${vocabLabel(term)}`}
+                    >
+                      <X className="size-3.5" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-7">
+          <label className="flex flex-col gap-2">
+            <span className="flex justify-between text-sm font-semibold">
+              Nivel de novedad <span className="font-display text-2xl leading-none tabular-nums">{Math.round(prefs.novelty * 100)}</span>
             </span>
-          }
-          placeholder="Ej.: oud, vanilla, patchouli, dulce…"
-          getOptions={getOptions}
-          onSelect={toggleTerm}
-          activeLabel="Quitar"
-          inactiveLabel={full ? 'Límite' : 'Excluir'}
-        />
-        {prefs.blacklist.length > 0 && (
-          <ul className="flex flex-wrap gap-2" aria-label="Notas y acordes excluidos">
-            {prefs.blacklist.map((term) => (
-              <li key={term} className="flex items-center gap-1 rounded-full bg-red-50 py-1 pr-1 pl-3 text-sm text-red-900 dark:bg-red-950 dark:text-red-200">
-                {vocabLabel(term)}
-                <button
-                  type="button"
-                  onClick={() => toggleTerm(term)}
-                  className="rounded-full p-1 hover:bg-red-100 dark:hover:bg-red-900"
-                  aria-label={`Volver a permitir ${vocabLabel(term)}`}
-                >
-                  <X className="size-3" aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="text-xs text-stone-500">Las notas aparecen con su nombre original en inglés, como en la fuente.</p>
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <label className="flex flex-col gap-1.5">
-          <span className="flex justify-between text-sm font-medium">
-            Nivel de novedad <span className="text-stone-500 tabular-nums">{Math.round(prefs.novelty * 100)}</span>
-          </span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={Math.round(prefs.novelty * 100)}
-            onChange={(e) => onChange({ novelty: Number(e.target.value) / 100 })}
-            aria-valuetext={noveltyText(prefs.novelty)}
-            className="accent-amber-600"
-          />
-          <span className="text-xs text-stone-500">
-            {noveltyText(prefs.novelty)} Umbral de coseno: {noveltyThreshold(prefs.novelty).toFixed(2)}.
-          </span>
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="flex justify-between text-sm font-medium">
-            <span>Clásicos</span>
-            <span>Joyas ocultas</span>
-          </span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={Math.round(prefs.hiddenGems * 100)}
-            onChange={(e) => onChange({ hiddenGems: Number(e.target.value) / 100 })}
-            aria-label="Balance entre clásicos y joyas ocultas"
-            aria-valuetext={gemsText(prefs.hiddenGems)}
-            className="accent-amber-600"
-          />
-          <span className="text-xs text-stone-500">{gemsText(prefs.hiddenGems)} Popularidad en escala logarítmica.</span>
-        </label>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(prefs.novelty * 100)}
+              onChange={(e) => onChange({ novelty: Number(e.target.value) / 100 })}
+              aria-valuetext={noveltyText(prefs.novelty)}
+              className="h-11 w-full cursor-pointer accent-accent"
+            />
+            <span className="text-sm text-muted">
+              {noveltyText(prefs.novelty)} Umbral de coseno: {noveltyThreshold(prefs.novelty).toFixed(2)}.
+            </span>
+          </label>
+          <label className="flex flex-col gap-2">
+            <span className="flex justify-between text-sm font-semibold">
+              <span>Clásicos</span>
+              <span>Joyas ocultas</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(prefs.hiddenGems * 100)}
+              onChange={(e) => onChange({ hiddenGems: Number(e.target.value) / 100 })}
+              aria-label="Balance entre clásicos y joyas ocultas"
+              aria-valuetext={gemsText(prefs.hiddenGems)}
+              className="h-11 w-full cursor-pointer accent-accent"
+            />
+            <span className="text-sm text-muted">{gemsText(prefs.hiddenGems)} Popularidad en escala logarítmica.</span>
+          </label>
+        </div>
       </div>
     </section>
   )

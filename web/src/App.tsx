@@ -1,13 +1,15 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { Info, ShieldCheck, Sparkles } from 'lucide-react'
 import { CollectionPanel } from './components/CollectionPanel'
 import { FiltersPanel } from './components/FiltersPanel'
 import { GapPanel } from './components/GapPanel'
+import { Hero, SiteFooter, SiteHeader } from './components/Layout'
 import { LegalDialog } from './components/LegalDialog'
 import { Recommendations } from './components/Recommendations'
+import { scrollToElement } from './components/ui'
 import { backupFileName, createBackup, downloadBlob, type Backup } from './lib/backup'
 import { buildContextIndex, type ContextProfile } from './lib/context'
 import { loadDb, type DbState } from './lib/db'
+import { legalDocFromHash, type LegalDocId } from './lib/legal'
 import { prepare, rank } from './lib/engine'
 import { DEFAULT_PREFERENCES, MAX_COLLECTION, type Preferences } from './lib/prefs'
 import type { Perfume } from './lib/schema'
@@ -21,17 +23,35 @@ import {
   savePreferences,
 } from './lib/storage'
 
+/** Resultados que se calculan y paginan (12 por página → 10 páginas). */
+const MAX_RESULTS = 120
+const POOL_SIZE = 480
+
 export default function App() {
   const [state, setState] = useState<DbState>({ status: 'loading' })
   const [collection, setCollection] = useState<string[]>(loadCollection)
   const [prefs, setPrefs] = useState<Preferences>(loadPreferences)
   const [noticeAck, setNoticeAck] = useState(loadNoticeAck)
-  const [legalOpen, setLegalOpen] = useState(false)
+  const [legalDoc, setLegalDoc] = useState<LegalDocId | null>(() => legalDocFromHash(window.location.hash))
 
   useEffect(() => {
     const controller = new AbortController()
     loadDb(controller.signal).then(setState)
     return () => controller.abort()
+  }, [])
+
+  // Los documentos legales se abren por ancla (#privacidad, …): enlazables y con «Atrás» del navegador.
+  useEffect(() => {
+    const onHash = () => setLegalDoc(legalDocFromHash(window.location.hash))
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  const closeLegal = useCallback(() => {
+    setLegalDoc(null)
+    if (legalDocFromHash(window.location.hash)) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    }
   }, [])
 
   useEffect(() => saveCollection(collection), [collection])
@@ -62,6 +82,8 @@ export default function App() {
       deferredPrefs.blacklist.map((t) => termIndex.get(t)).filter((i): i is number => i !== undefined),
     )
     return rank(prepared, contexts, {
+      k: MAX_RESULTS,
+      poolSize: POOL_SIZE,
       novelty: deferredPrefs.novelty,
       hiddenGems: deferredPrefs.hiddenGems,
       context: { season: deferredPrefs.season, time: deferredPrefs.time, style: deferredPrefs.style },
@@ -69,6 +91,8 @@ export default function App() {
     })
   }, [prepared, contexts, deferredPrefs, termIndex])
 
+  const brandCount = useMemo(() => (db ? new Set(perfumes.map((p) => p.brand)).size : null), [db, perfumes])
+  const pending = deferredPrefs !== prefs
   const hasContext = prefs.season !== null || prefs.time !== null || prefs.style !== null
 
   const toggle = useCallback((id: string) => {
@@ -76,6 +100,18 @@ export default function App() {
   }, [])
 
   const updatePrefs = useCallback((patch: Partial<Preferences>) => setPrefs((p) => ({ ...p, ...patch })), [])
+
+  /** Desde el detector de vacíos: aplica el filtro y lleva al usuario a los resultados. */
+  const fillGap = useCallback(
+    (patch: Partial<Preferences>) => {
+      updatePrefs(patch)
+      window.requestAnimationFrame(() => {
+        scrollToElement(document.getElementById('recomendados'))
+        document.getElementById('recs-title')?.focus({ preventScroll: true })
+      })
+    },
+    [updatePrefs],
+  )
 
   const exportBackup = () => downloadBlob(createBackup(collection, prefs), backupFileName())
 
@@ -108,105 +144,66 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-dvh bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
-      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:py-10">
-        <header className="flex flex-col gap-2">
-          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight">
-            <Sparkles className="size-7 text-amber-600" aria-hidden />
-            Scent Engine
-          </h1>
-          <p className="text-stone-600 dark:text-stone-400">
-            Recomendaciones de perfumes según tu colección y el contexto, calculadas en tu navegador.
+    <div className="min-h-dvh bg-canvas text-ink">
+      <SiteHeader />
+      <main id="contenido" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-16 px-5 outline-none sm:px-8">
+        <Hero
+          perfumes={db ? perfumes.length : null}
+          brands={brandCount}
+          noticeAck={noticeAck}
+          onAcknowledge={acknowledge}
+        />
+
+        {state.status === 'loading' && (
+          <p role="status" className="flex items-center gap-3 text-muted">
+            <span className="size-2 rounded-full bg-accent motion-safe:animate-ping" aria-hidden />
+            Cargando el catálogo de fragancias…
           </p>
-        </header>
-
-        {!noticeAck && (
-          <div role="note" className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
-            <Info className="size-5 shrink-0" aria-hidden />
-            <p className="flex-1">
-              Herramienta estadística independiente, sin afiliación con marcas. Tus datos se quedan en este dispositivo. Prueba
-              siempre un decant en tu piel antes de comprar: los perfumes pueden causar alergias.
-            </p>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setLegalOpen(true)} className="rounded-lg border border-amber-400 px-3 py-1.5 hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900">
-                Leer avisos
-              </button>
-              <button type="button" onClick={acknowledge} className="rounded-lg bg-amber-600 px-3 py-1.5 font-medium text-white hover:bg-amber-700">
-                Entendido
-              </button>
-            </div>
-          </div>
         )}
-
-        {state.status === 'loading' && <p className="text-stone-500">Cargando base de datos…</p>}
         {state.status === 'missing' && (
-          <p className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          <p role="alert" className="rounded-3xl border border-line-strong bg-surface p-5 text-sm">
             No se encontró <code>data/perfumes_db.json</code>. Ejecuta el pipeline de <code>/pipeline</code> para generarlo.
           </p>
         )}
         {state.status === 'invalid' && (
-          <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+          <p role="alert" className="rounded-3xl border border-danger bg-surface p-5 text-sm text-danger">
             La base de datos no pasó la validación: {state.message}
           </p>
         )}
 
         {db && (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-            <div className="flex flex-col gap-6">
-              <CollectionPanel
-                perfumes={perfumes}
-                owned={owned}
-                ownedIds={ownedIds}
-                limit={MAX_COLLECTION}
-                onToggle={toggle}
-                onExport={exportBackup}
-                onImport={importBackup}
-                onWipe={wipe}
-              />
-              <GapPanel profiles={ownedProfiles} onFill={updatePrefs} />
-              <FiltersPanel prefs={prefs} onChange={updatePrefs} vocab={vocab} perfumes={perfumes} />
+          <>
+            <div id="coleccion" className="grid items-start gap-5 lg:grid-cols-12">
+              <div className="lg:col-span-6">
+                <CollectionPanel
+                  perfumes={perfumes}
+                  owned={owned}
+                  ownedIds={ownedIds}
+                  limit={MAX_COLLECTION}
+                  onToggle={toggle}
+                  onExport={exportBackup}
+                  onImport={importBackup}
+                  onWipe={wipe}
+                />
+              </div>
+              <div className="lg:col-span-6">
+                <GapPanel profiles={ownedProfiles} onFill={fillGap} />
+              </div>
             </div>
+            <FiltersPanel prefs={prefs} onChange={updatePrefs} vocab={vocab} perfumes={perfumes} />
             <Recommendations
               items={recommendations}
               contexts={contexts}
-              ratingScale={db.ratingScale}
+              db={db}
               hasCollection={owned.length > 0}
               hasContext={hasContext}
-              onOpenLegal={() => setLegalOpen(true)}
+              pending={pending}
             />
-          </div>
+          </>
         )}
-
-        <footer className="flex flex-col gap-2 border-t border-stone-200 pt-6 text-xs text-stone-500 dark:border-stone-800">
-          <p className="flex items-center gap-1">
-            <ShieldCheck className="size-4" aria-hidden />
-            Tu colección se guarda solo en este navegador (localStorage). No usamos servidores, cookies ni analítica.
-          </p>
-          <p>
-            Herramienta estadística independiente: las recomendaciones son orientativas y no tienen relación comercial con
-            las marcas mencionadas.{' '}
-            <button type="button" onClick={() => setLegalOpen(true)} className="underline">
-              Avisos legales, salud y privacidad
-            </button>
-          </p>
-          <p>
-            Datos de la comunidad de{' '}
-            <a className="underline" href="https://www.parfumo.com/" target="_blank" rel="noopener noreferrer">
-              Parfumo
-            </a>
-            , recopilados por Olga G. y publicados por TidyTuesday (2024-12-10) y en{' '}
-            <a className="underline" href="https://huggingface.co/datasets/junyeong-nero/perfume-dataset" target="_blank" rel="noopener noreferrer">
-              Hugging Face
-            </a>
-            . Los datos derivados se comparten bajo licencia{' '}
-            <a className="underline" href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">
-              CC BY-NC-SA 4.0
-            </a>
-            .
-          </p>
-        </footer>
       </main>
-      <LegalDialog open={legalOpen} onClose={() => setLegalOpen(false)} />
+      <SiteFooter />
+      <LegalDialog doc={legalDoc} onClose={closeLegal} />
     </div>
   )
 }

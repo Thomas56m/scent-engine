@@ -1,4 +1,4 @@
-import { CircleCheck, CircleDashed, CircleExclamationPoint, Radar } from 'lucide-react'
+import { CircleCheck, CircleDashed, CircleExclamationPoint, Search } from 'lucide-react'
 import { analyzeGaps, FAMILY_STYLE, type ContextProfile, type GapItem } from '../lib/context'
 import type { Preferences } from '../lib/prefs'
 
@@ -7,37 +7,38 @@ interface Props {
   onFill: (patch: Partial<Preferences>) => void
 }
 
+/** Estado con icono y texto: nunca depende solo del color. */
 const STATUS = {
-  covered: { icon: CircleCheck, text: 'Cubierto', cls: 'text-emerald-700 dark:text-emerald-400' },
-  thin: { icon: CircleExclamationPoint, text: 'Escaso', cls: 'text-amber-700 dark:text-amber-500' },
-  missing: { icon: CircleDashed, text: 'Vacío', cls: 'text-red-700 dark:text-red-400' },
+  covered: { icon: CircleCheck, text: 'Cubierto' },
+  thin: { icon: CircleExclamationPoint, text: 'Escaso' },
+  missing: { icon: CircleDashed, text: 'Vacío' },
 } as const
 
 function Group<T extends string>({ title, items, fill }: { title: string; items: GapItem<T>[]; fill: (id: T) => void }) {
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">{title}</h3>
-      <ul className="flex flex-col gap-1">
+      <h3 className="eyebrow text-invert-muted">{title}</h3>
+      <ul className="flex flex-col divide-y divide-invert-muted/25">
         {items.map((it) => {
           const s = STATUS[it.status]
           return (
-            <li key={it.id} className="flex items-center justify-between gap-2 text-sm">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <s.icon className={`size-4 shrink-0 ${s.cls}`} aria-hidden />
-                <span className="truncate">{it.label}</span>
+            <li key={it.id} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm">
+              <span className="flex min-w-0 items-center gap-2">
+                <s.icon className={`size-4 shrink-0 ${it.status === 'covered' ? 'text-invert-muted' : 'text-invert-accent'}`} aria-hidden />
+                <span>{it.label}</span>
               </span>
-              <span className="flex shrink-0 items-center gap-2">
-                <span className={`text-xs ${s.cls}`}>
+              <span className="ml-auto flex shrink-0 items-center gap-2">
+                <span className={it.status === 'covered' ? 'text-invert-muted' : 'font-semibold text-invert-accent'}>
                   {s.text} <span className="tabular-nums">({it.count})</span>
                 </span>
                 {it.status !== 'covered' && (
                   <button
                     type="button"
                     onClick={() => fill(it.id)}
-                    className="rounded-md border border-stone-300 px-2 py-0.5 text-xs hover:border-amber-600 dark:border-stone-700"
-                    aria-label={`Buscar perfumes para ${it.label}`}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-full border border-invert-muted px-3 text-xs font-semibold transition-colors duration-150 hover:border-invert-ink hover:bg-invert-ink hover:text-invert"
+                    aria-label={`Buscar perfumes para cubrir ${it.label}`}
                   >
-                    Buscar
+                    <Search className="size-3.5" aria-hidden /> Buscar
                   </button>
                 )}
               </span>
@@ -49,29 +50,37 @@ function Group<T extends string>({ title, items, fill }: { title: string; items:
   )
 }
 
-/** Detector de vacíos del armario olfativo. */
+/** Detector de vacíos del armario olfativo (estimado por acordes). */
 export function GapPanel({ profiles, onFill }: Props) {
   const report = analyzeGaps(profiles)
   const missing = [...report.seasons, ...report.times, ...report.families].filter((i) => i.status === 'missing')
 
   return (
-    <section aria-labelledby="gaps-title" className="flex flex-col gap-4 rounded-2xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900">
-      <div>
-        <h2 id="gaps-title" className="flex items-center gap-2 text-lg font-semibold">
-          <Radar className="size-5 text-amber-600" aria-hidden /> Vacíos de tu armario olfativo
+    <section
+      aria-labelledby="gaps-title"
+      className="on-invert flex flex-col gap-6 rounded-[1.75rem] bg-invert p-6 text-invert-ink sm:p-8"
+    >
+      <header>
+        <p className="eyebrow text-invert-accent">II. Diagnóstico</p>
+        <h2 id="gaps-title" className="font-display-tight mt-2 text-4xl sm:text-5xl">
+          Detector de vacíos
         </h2>
-        <p className="text-xs text-stone-500">
+        <p className="mt-3 text-sm text-invert-muted">
           {profiles.length === 0
             ? 'Añade perfumes a tu colección para ver qué climas, momentos y familias tienes cubiertos.'
             : missing.length === 0
-              ? 'Tu colección cubre todos los climas, momentos y familias. Cubierto = 2 o más perfumes.'
-              : `Te falta: ${missing.map((i) => i.label).join(', ')}. Cubierto = 2 o más perfumes; estimado por acordes.`}
+              ? 'Tu colección cubre todos los climas, momentos y familias.'
+              : `Te falta: ${missing.map((i) => i.label).join(', ')}.`}{' '}
+          Cubierto significa 2 o más perfumes. Clima, momento y familia son estimaciones calculadas a partir de los acordes,
+          no datos del fabricante.
         </p>
-      </div>
+      </header>
       {profiles.length > 0 && (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
-          <Group title="Clima" items={report.seasons} fill={(season) => onFill({ season, time: null, style: null })} />
-          <Group title="Momento" items={report.times} fill={(time) => onFill({ time, season: null, style: null })} />
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <div className="flex flex-col gap-6">
+            <Group title="Clima (estimado)" items={report.seasons} fill={(season) => onFill({ season, time: null, style: null })} />
+            <Group title="Momento (estimado)" items={report.times} fill={(time) => onFill({ time, season: null, style: null })} />
+          </div>
           <Group
             title="Familias de acordes"
             items={report.families}
