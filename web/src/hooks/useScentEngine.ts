@@ -2,6 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'rea
 import { results } from '../config/siteConfig'
 import { backupFileName, createBackup, downloadBlob, type Backup } from '../lib/backup'
 import { buildContextIndex, type ContextProfile } from '../lib/context'
+import { customKey, customToPerfume, MAX_CUSTOM, type CustomFragrance } from '../lib/custom'
 import { loadDb, type DbState } from '../lib/db'
 import { measure } from '../lib/measure'
 import { prepare, rank, type Recommendation } from '../lib/engine'
@@ -10,22 +11,30 @@ import type { Perfume } from '../lib/schema'
 import {
   clearAllData,
   loadCollection,
+  loadCustom,
   loadNoticeAck,
   loadPreferences,
   saveCollection,
+  saveCustom,
   saveNoticeAck,
   savePreferences,
 } from '../lib/storage'
 
 /**
- * Estado y cálculo de la app: catálogo, colección, preferencias y recomendaciones. Todo corre en el
- * navegador; lo único que se persiste (colección, filtros y aviso leído) pasa por lib/storage.ts.
+ * Estado y cálculo de la app: catálogo, colección, fragancias personalizadas, preferencias y
+ * recomendaciones. Todo corre en el navegador; lo único que se persiste (colección, fragancias
+ * personalizadas, filtros y aviso leído) pasa por lib/storage.ts.
+ *
+ * Las fragancias personalizadas se convierten en perfumes del motor y se tratan como parte de la
+ * colección: entran al perfil, al detector de vacíos, al frasco y al respaldo, pero nunca se
+ * recomiendan ni aparecen en el buscador del catálogo.
  */
 export function useScentEngine() {
   const [state, setState] = useState<DbState>({ status: 'loading' })
   const [collection, setCollection] = useState<string[]>(loadCollection)
   const [prefs, setPrefs] = useState<Preferences>(loadPreferences)
   const [noticeAck, setNoticeAck] = useState(loadNoticeAck)
+  const [custom, setCustom] = useState<CustomFragrance[]>(loadCustom)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -35,27 +44,52 @@ export function useScentEngine() {
 
   useEffect(() => saveCollection(collection), [collection])
   useEffect(() => savePreferences(prefs), [prefs])
+  useEffect(() => saveCustom(custom), [custom])
 
   const db = state.status === 'ready' ? state.db : null
   const perfumes = useMemo(() => db?.perfumes ?? [], [db])
   const vocab = useMemo(() => db?.vocab ?? [], [db])
-  const byId = useMemo(() => new Map(perfumes.map((p) => [p.id, p])), [perfumes])
+  const catalogById = useMemo(() => new Map(perfumes.map((p) => [p.id, p])), [perfumes])
   const termIndex = useMemo(() => new Map(vocab.map((t, i) => [t, i])), [vocab])
-  const contexts = useMemo(() => buildContextIndex(perfumes, vocab), [perfumes, vocab])
+  const catalogContexts = useMemo(() => buildContextIndex(perfumes, vocab), [perfumes, vocab])
   const brandCount = useMemo(() => (db ? new Set(perfumes.map((p) => p.brand)).size : null), [db, perfumes])
 
-  const ownedIds = useMemo(() => new Set(collection), [collection])
-  const owned = useMemo(
-    () => collection.map((id) => byId.get(id)).filter((p): p is Perfume => p !== undefined),
-    [collection, byId],
+  // Fragancias personalizadas como perfumes del motor (sin catálogo todavía, no hay vocabulario).
+  const customPerfumes = useMemo(
+    () => (db ? custom.map((c) => customToPerfume(c, termIndex, db)) : []),
+    [custom, termIndex, db],
   )
+  const contexts = useMemo(() => {
+    if (customPerfumes.length === 0) return catalogContexts
+    const merged = new Map(catalogContexts)
+    for (const [id, ctx] of buildContextIndex(customPerfumes, vocab)) merged.set(id, ctx)
+    return merged
+  }, [catalogContexts, customPerfumes, vocab])
+  const byId = useMemo(() => {
+    if (customPerfumes.length === 0) return catalogById
+    const merged = new Map(catalogById)
+    for (const p of customPerfumes) merged.set(p.id, p)
+    return merged
+  }, [catalogById, customPerfumes])
+
+  // ownedIds: solo IDs del catálogo (buscador, respaldo). El motor usa además las personalizadas.
+  const ownedIds = useMemo(() => new Set(collection), [collection])
+  const ownedCatalog = useMemo(
+    () => collection.map((id) => catalogById.get(id)).filter((p): p is Perfume => p !== undefined),
+    [collection, catalogById],
+  )
+  const owned = useMemo(() => [...ownedCatalog, ...customPerfumes], [ownedCatalog, customPerfumes])
   const ownedProfiles = useMemo(
     () => owned.map((p) => contexts.get(p.id)).filter((c): c is ContextProfile => c !== undefined),
     [owned, contexts],
   )
 
   // Lo que depende solo de la colección se calcula una vez; los controles re-ordenan en diferido.
-  const prepared = useMemo(() => prepare(perfumes, ownedIds), [perfumes, ownedIds])
+  const prepared = useMemo(() => {
+    if (customPerfumes.length === 0) return prepare(perfumes, ownedIds)
+    const ids = new Set([...ownedIds, ...customPerfumes.map((p) => p.id)])
+    return prepare([...perfumes, ...customPerfumes], ids)
+  }, [perfumes, ownedIds, customPerfumes])
   const deferredPrefs = useDeferredValue(prefs)
   const ranked = useMemo((): { items: readonly Recommendation[]; ms: number | null } => {
     const excluded = new Set(
@@ -81,33 +115,65 @@ export function useScentEngine() {
 
   const updatePrefs = useCallback((patch: Partial<Preferences>) => setPrefs((p) => ({ ...p, ...patch })), [])
 
+  /** Añade una fragancia personalizada ya validada. Devuelve un error legible o null. */
+  const addCustom = useCallback(
+    (fragrance: CustomFragrance): 'duplicate' | 'limit' | null => {
+      if (custom.length >= MAX_CUSTOM) return 'limit'
+      if (custom.some((c) => customKey(c) === customKey(fragrance))) return 'duplicate'
+      // El actualizador funcional repite las comprobaciones: dos guardados seguidos no se pisan.
+      setCustom((list) =>
+        list.length >= MAX_CUSTOM || list.some((c) => customKey(c) === customKey(fragrance)) ? list : [...list, fragrance],
+      )
+      return null
+    },
+    [custom],
+  )
+
+  const removeCustom = useCallback((id: string) => setCustom((list) => list.filter((c) => c.id !== id)), [])
+
   const exportBackup = useCallback(
-    () => downloadBlob(createBackup(collection, prefs), backupFileName()),
-    [collection, prefs],
+    () => downloadBlob(createBackup(collection, prefs, custom), backupFileName()),
+    [collection, prefs, custom],
   )
 
   const importBackup = useCallback(
     (backup: Backup): string => {
-      const known = backup.collection.filter((id) => byId.has(id))
+      const known = backup.collection.filter((id) => catalogById.has(id))
       const merged = [...new Set([...collection, ...known])].slice(0, MAX_COLLECTION)
       const added = merged.length - collection.length
       const unknown = backup.collection.length - known.length
+      // Personalizadas: se suman las que no tengas ya (misma marca y nombre), hasta el máximo.
+      const keys = new Set(custom.map(customKey))
+      const ids = new Set(custom.map((c) => c.id))
+      const incoming: CustomFragrance[] = []
+      for (const c of backup.custom ?? []) {
+        // También descarta duplicados dentro del propio respaldo (misma marca y nombre).
+        if (keys.has(customKey(c)) || ids.has(c.id)) continue
+        keys.add(customKey(c))
+        ids.add(c.id)
+        incoming.push(c)
+      }
+      const mergedCustom = [...custom, ...incoming].slice(0, MAX_CUSTOM)
+      const addedCustom = mergedCustom.length - custom.length
       setCollection(merged)
+      setCustom(mergedCustom)
       if (backup.preferences) setPrefs(backup.preferences)
       return [
         added === 1 ? 'Respaldo importado: 1 perfume nuevo.' : `Respaldo importado: ${added} perfumes nuevos.`,
         unknown > 0 ? `${unknown} no están en el catálogo actual y se ignoraron.` : '',
+        addedCustom > 0 ? (addedCustom === 1 ? '1 fragancia personalizada nueva.' : `${addedCustom} fragancias personalizadas nuevas.`) : '',
         backup.preferences ? 'También se restauraron tus filtros.' : '',
       ]
         .filter(Boolean)
         .join(' ')
     },
-    [byId, collection],
+    [catalogById, collection, custom],
   )
 
   const wipe = useCallback(() => {
     clearAllData()
     setCollection([])
+    setCustom([])
     setPrefs(DEFAULT_PREFERENCES)
     setNoticeAck(false)
   }, [])
@@ -126,8 +192,13 @@ export function useScentEngine() {
     contexts,
     brandCount,
     owned,
+    ownedCatalog,
     ownedIds,
     ownedProfiles,
+    custom,
+    termIndex,
+    addCustom,
+    removeCustom,
     prefs,
     pending: deferredPrefs !== prefs,
     hasContext: prefs.season !== null || prefs.time !== null || prefs.style !== null,

@@ -45,11 +45,11 @@ redundancia.
 
 | Base de datos generada | |
 | --- | --- |
-| Perfumes vectorizados | 11 205 (con al menos 30 votos) |
+| Perfumes vectorizados | 11 207: 11 205 de Parfumo con al menos 30 votos y 2 suplementos curados |
 | Notas olfativas únicas | 2 771 |
 | Acordes | 21 |
 | Marcas | 885 |
-| Valores no nulos | 144 024 (12,9 por perfume) |
+| Valores no nulos | 144 061 (12,9 por perfume) |
 | Tamaño de `perfumes_db.json` | 1,75 MB (límite del pipeline: 2,5 MB) |
 
 ## Arquitectura
@@ -81,6 +81,8 @@ El resultado es un JSON estático y compacto. Las marcas y concentraciones van e
 perfume es una tupla posicional que guarda solo los índices de las notas que tiene y su peso entero
 (peso × 100):
 
+El formato va por la versión 3 del esquema. Cada perfume es una tupla:
+
 ```jsonc
 // [id, nombre, marca, concentración, año, rating (0-10), votos, índices del vocabulario, pesos]
 ["9ky42shb", "Million", 695, 60, 2008, 6.7, 2633,
@@ -89,11 +91,13 @@ perfume es una tupla posicional que guarda solo los índices de las notas que ti
 ```
 
 Aquí `140` corresponde a notas de fondo (ámbar, cuero), `100` a notas de corazón, `60` a notas de
-salida y `48`–`80` a los cinco acordes principales según su posición.
+salida y `48`–`80` a los cinco acordes principales según su posición. `90` marca notas sin capa
+conocida (ver *Catálogo suplementario*), que la pirámide no muestra. El campo `supplements` lista los
+IDs de los suplementos curados.
 
 El navegador descarga ese archivo, lo valida con zod, normaliza cada vector (L2), calcula la
 popularidad y hace todos los cálculos localmente. Medido con Node 24 en un portátil Apple Silicon,
-validar y cargar los 11 205 perfumes toma unos 40 ms y calcular las 120 recomendaciones que se
+validar y cargar los 11 207 perfumes toma unos 40 ms y calcular las 120 recomendaciones que se
 paginan, unos 13 ms.
 
 Como cada peso de nota identifica su capa, la interfaz también reconstruye la pirámide olfativa de
@@ -144,6 +148,53 @@ flowchart TB
 - **`src/components/`** son los bloques de la interfaz. `Showcase.tsx` decide entre 3D e ilustración
   y envuelve el visor en un `ErrorBoundary`: si three.js falla o el navegador pierde el contexto WebGL,
   se pasa a la ilustración sin romper la página.
+
+### Catálogo suplementario
+
+El dataset de Parfumo llega hasta 2024 y el pipeline descarta lo que tiene menos de 30 votos. Para
+cubrir algunos huecos, [`pipeline/data/supplements.json`](pipeline/data/supplements.json) añade
+perfumes a mano. Hoy son dos:
+
+| Perfume | Por qué |
+| --- | --- |
+| Rasasi Hawas Malibu (2025) | Salió después del dataset. |
+| Rasasi Hawas for Him (2015) | Está en el dataset de Parfumo, pero sin votos, así que el filtro de confianza lo descarta. En el catálogo sí está Hawas Ice (2023). |
+
+Cada entrada lleva marca, nombre, año, concentración, acordes (en orden de importancia y dentro de los
+21 de Parfumo) y notas por capa, con al menos una fuente pública. Nunca calificaciones ni votos.
+[`pipeline/supplements.py`](pipeline/supplements.py) valida el archivo de forma estricta: rechaza
+claves desconocidas, acordes fuera del vocabulario, notas repetidas, fuentes que no sean `https` y
+entradas que ya estén en el catálogo de Parfumo. Si algo falla, el build se detiene. Las fuentes se
+quedan en ese archivo: `perfumes_db.json` no lleva URLs.
+
+En la web, los suplementos salen con el rótulo «Suplemento curado · sin votos de Parfumo», en lugar de
+la calificación. Para la popularidad reciben la mediana del catálogo: no tienen votos, pero eso no los
+convierte en «joyas ocultas», así que ni se premian ni se castigan, y nunca aparecen como *Joya oculta*
+en el comparador ni con la etiqueta «Poco conocido».
+
+### Fragancias personalizadas y propuestas vía GitHub
+
+Si un perfume no está en el catálogo, *Mi colección* tiene un botón **Añadir fragancia** que abre un
+formulario accesible (`<dialog>` nativo) con cuatro campos: nombre y marca (obligatorios), acordes
+principales (de 1 a 10 de los 21 estándar, en orden de importancia) y notas opcionales separadas por
+comas. Lo valida el mismo esquema zod que se usa al guardar y al importar
+([`web/src/lib/custom.ts`](web/src/lib/custom.ts)).
+
+- Se guardan solo en el navegador (`scent-engine:custom:v1`, hasta 50) y llevan la etiqueta
+  «Personalizada».
+- Cuentan como parte de tu colección: entran al perfil, al detector de vacíos, al comparador, al
+  frasco 3D (con su propio botón «Ver en el frasco») y al respaldo `.json`. Nunca se recomiendan.
+- Los acordes pesan como en el pipeline. Las notas van con el peso «sin capa» y solo cuentan las que
+  existen en el vocabulario del catálogo (los nombres están en inglés); el formulario avisa cuántas no
+  reconoce.
+
+Cada fragancia personalizada tiene un enlace **Proponer al catálogo** que abre
+`github.com/Thomas56m/scent-engine/issues/new` en otra pestaña, con el título y un bloque JSON en el
+formato de `supplements.json` ya escritos. La app no envía nada: es la persona quien decide publicar el
+reporte desde su cuenta de GitHub, y el formulario y la política de privacidad avisan que es público.
+Al bloque le faltan a propósito las fuentes y la fecha de curaduría, así que no pasa la validación
+hasta que alguien lo revisa a mano, busca una fuente pública, coloca las notas en su capa y lo pega en
+`supplements.json`.
 
 ## El algoritmo
 
@@ -271,7 +322,7 @@ así que no hay riesgos de derechos de autor ni recursos externos.
 | --- | --- |
 | Tipografía | [Fraunces](https://github.com/undercasetype/Fraunces) (variable, con eje óptico) para titulares y la itálica de acento; [Instrument Sans](https://github.com/Instrument/instrument-sans) para el texto. Ambas con licencia SIL OFL 1.1, autoalojadas con `@fontsource-variable` y limitadas a los subconjuntos latin y latin-ext. |
 | Paleta | Un solo tema oscuro: fondo `#060608`, superficies `#0f0e12` y `#19171c`, texto marfil `#f3ece1` y acento ámbar `#e3a263`. Los colores viven como tokens semánticos (`canvas`, `surface`, `ink`, `muted`, `accent`, `invert`…) en [`web/src/index.css`](web/src/index.css). |
-| Hero | Título, el frasco 3D sobre la palabra «Esencia» en tipografía gigante y tres cifras: fragancias vectorizadas (11.205), el tiempo que tardó tu equipo en calcular las recomendaciones (o `~13 ms` de referencia antes de calcular) y `0` rastreadores. |
+| Hero | Título, el frasco 3D sobre la palabra «Esencia» en tipografía gigante y tres cifras: fragancias vectorizadas (11.207), el tiempo que tardó tu equipo en calcular las recomendaciones (o `~13 ms` de referencia antes de calcular) y `0` rastreadores. |
 | Frasco 3D | Ver abajo. |
 | Comparador | Tabla técnica de tres columnas: *Tu perfil actual* (promedio de tu colección), *Mejor coincidencia* y *Joya oculta* (la primera recomendación con menos de 100 votos). Compara acordes con barras luminosas, similitud, novedad, calificación de la comunidad y la pirámide (salida, corazón y fondo). |
 | Estructura | Barra superior mínima con la marca centrada; hero; *Mi colección* junto al *Detector de vacíos*; filtros; comparador; recomendaciones paginadas; pie con la navegación legal. Las secciones van numeradas (I–V) como en un catálogo. |
@@ -326,10 +377,12 @@ Nada de *scroll* infinito. Las recomendaciones (hasta 120) se reparten en págin
 
 - **Mi colección, 100 % local.** Buscador con autocompletado accesible (teclado, sin tildes,
   ordenado por coincidencia y popularidad) para añadir o quitar perfumes. Se guarda en `localStorage`.
-- **Respaldo `.json`.** Exporta tu colección y tus filtros a un archivo en tu dispositivo e impórtalo
+- **Añadir fragancia.** Perfumes que no están en el catálogo, guardados en local y propuestos al
+  catálogo vía GitHub si quieres (ver *Fragancias personalizadas y propuestas vía GitHub*).
+- **Respaldo `.json`.** Exporta tu colección, tus fragancias personalizadas y tus filtros a un archivo en tu dispositivo e impórtalo
   en otro navegador. Antes de elegir el archivo hay que marcar una casilla de consentimiento que
   explica qué se lee y qué se guarda; esa autorización vale solo para esa importación y no se
-  almacena. El archivo se valida con un esquema `z.strictObject` estricto (límite de 64 KB, IDs con
+  almacena. El archivo se valida con un esquema `z.strictObject` estricto (límite de 128 KB, IDs con
   formato fijo, sin duplicados ni campos desconocidos) y, si algo falla, se rechaza completo. El
   respaldo exportado guarda solo la fecha, sin la hora.
 - **Recomendaciones paginadas.** Hasta 120 resultados en páginas de 12 (ver *Paginación*).
@@ -351,12 +404,12 @@ puede enlazar directamente y el botón *Atrás* del navegador lo cierra. Los tex
 
 | Documento | Ancla | Qué cubre |
 | --- | --- | --- |
-| Política de Privacidad | `#privacidad` | Funcionamiento 100 % local, tabla con las tres claves de `localStorage` y su contenido, derechos del titular (Ley 1581 de 2012), alojamiento en Cloudflare Pages y caché de la PWA. |
+| Política de Privacidad | `#privacidad` | Funcionamiento 100 % local, tabla con las cuatro claves de `localStorage` y su contenido, qué pasa al usar «Proponer al catálogo» (GitHub, reporte público, nada se envía sin tu acción), derechos del titular (Ley 1581 de 2012), alojamiento en Cloudflare Pages y caché de la PWA. |
 | Términos y Condiciones | `#terminos` | Naturaleza de la herramienta, carácter orientativo (Ley 1480 de 2011), uso no comercial, ausencia de garantías y ley colombiana aplicable. |
 | Política de Cookies y Analíticas | `#cookies` | El sitio no crea cookies ni usa analíticas propias o de terceros, y la CSP bloquearía cualquier script externo; por eso no hay banner. |
 | Política de Reembolsos y Aclaración Comercial | `#reembolsos` | Herramienta gratuita: no vende perfumes, no procesa pagos, no tiene afiliados ni relación con las marcas. Las compras se gestionan con el vendedor. |
 | Advertencia Dermatológica | `#dermatologia` | Riesgo de irritación y alergias, prueba en piel o con decants de 24 a 48 horas antes de comprar (Ley 1480 de 2011). |
-| Datos del Proyecto y Atribución | `#atribucion` | Fuente, cambios realizados sobre los datos, CC BY-NC-SA 4.0 para los datos, MIT para el código y para three.js, OFL para las fuentes e ISC para los iconos. |
+| Datos del Proyecto y Atribución | `#atribucion` | Fuente, suplementos curados y su origen, cambios realizados sobre los datos, CC BY-NC-SA 4.0 para los datos, MIT para el código y para three.js, OFL para las fuentes e ISC para los iconos. |
 
 Las direcciones antiguas (`#advertencia-dermatologica`, `#datos-y-atribucion`) siguen abriendo el
 mismo documento.
@@ -401,11 +454,15 @@ peticiones a otros orígenes.
   ni almacena datos personales en servidores. La información de la colección queda en el
   navegador del titular, que la controla y puede suprimirla en cualquier momento. Importar un
   respaldo exige una autorización expresa en cada importación, y la política de privacidad detalla
-  exactamente qué claves se guardan.
+  exactamente qué claves se guardan. La única forma de que algo salga del navegador es «Proponer al
+  catálogo», y depende por completo de la persona: el enlace abre GitHub con los datos de esa
+  fragancia (nombre, marca, acordes y notas) y es ella quien decide publicarlos.
 - **Ley 1480 de 2011 (Estatuto del Consumidor).** Las recomendaciones se presentan como
   orientativas, sin precios, sin enlaces de afiliado y sin sugerir relación comercial con las marcas,
   para no inducir a error al usuario. Las estimaciones de uso se rotulan como tales, la calificación
-  se atribuye a la comunidad Parfumo y hay una advertencia dermatológica visible.
+  se atribuye a la comunidad Parfumo y hay una advertencia dermatológica visible. Los suplementos
+  curados se rotulan como tales y no muestran calificación ni votos, porque Parfumo no los respalda en
+  el dataset.
 - **Licencia de los datos.** El espejo de Hugging Face declara la licencia como `unknown` y el
   dataset original de Kaggle ya no está disponible. Por prudencia, los datos derivados
   (`perfumes_db.json`) se comparten bajo
@@ -429,6 +486,8 @@ pip install -r requirements.txt
 ```bash
 python build_dataset.py --download        # descarga, verifica y procesa
 python build_dataset.py --min-votes 50    # reprocesa lo que ya está en raw_data/
+python build_dataset.py --no-supplements  # sin el catálogo suplementario
+python -m unittest discover -s tests -v   # pruebas del validador y del ETL (también en CI)
 ```
 
 `--download` obtiene `data.parquet` de
@@ -483,11 +542,14 @@ El archivo `_headers` se copia a `dist/` automáticamente.
 
 ```
 scent-engine/
-├── .github/workflows/ci.yml   # typecheck, lint y build en cada push/PR; deploy en push a main
+├── .github/workflows/ci.yml   # typecheck, lint, build y pruebas del pipeline; deploy en push a main
 ├── LICENSE                    # MIT (código)
 ├── docs/screenshots/          # capturas del README (versión desplegada)
 ├── pipeline/
 │   ├── build_dataset.py       # ETL: Parquet -> vectores dispersos ponderados
+│   ├── supplements.py         # validador estricto del catálogo suplementario
+│   ├── data/supplements.json  # suplementos curados (con fuentes públicas)
+│   ├── tests/                 # pruebas (unittest): validador e integración en el ETL
 │   ├── requirements.txt
 │   └── raw_data/              # datos crudos de Hugging Face (ignorado por Git)
 └── web/
@@ -506,6 +568,7 @@ scent-engine/
         │   ├── three/         # escena procedural (bottleScene.ts), PerfumeBottle3D, respaldo SVG
         │   ├── Comparator.tsx # perfil vs mejor coincidencia vs joya oculta
         │   ├── CollectionPanel.tsx, GapPanel.tsx, FiltersPanel.tsx
+        │   ├── CustomFragranceDialog.tsx  # modal «Añadir fragancia»
         │   ├── Recommendations.tsx, RecommendationCard.tsx, Pagination.tsx
         │   ├── LegalDialog.tsx, LegalContent.tsx   # modal y textos legales
         │   └── ui.ts          # clases compartidas (píldoras, campos) y scroll accesible
@@ -517,7 +580,8 @@ scent-engine/
         ├── hooks/             # useScentEngine (estado y cálculo), useBottleTone, useReducedMotion
         ├── lib/legal.ts       # anclas de los documentos legales y sus alias
         ├── lib/context.ts     # clima, momento, estilo y familias estimados; detector de vacíos
-        ├── lib/schema.ts      # esquema zod del formato v2 e hidratación
+        ├── lib/schema.ts      # esquema zod del formato v3 (con suplementos) e hidratación
+        ├── lib/custom.ts      # fragancias personalizadas: esquema zod, vector y enlace de propuesta
         ├── lib/prefs.ts       # esquemas zod de colección y preferencias
         ├── lib/storage.ts     # localStorage validado
         ├── lib/backup.ts      # exportar/importar respaldo .json validado

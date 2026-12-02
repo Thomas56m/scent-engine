@@ -65,6 +65,46 @@ export const showcase = {
   viewingInBottle: 'En el frasco',
 } as const
 
+/** Rótulos de origen. Ley 1480: se distingue siempre lo que viene de Parfumo de lo que no. */
+export const origins = {
+  supplement: 'Suplemento curado',
+  supplementDetail: 'Añadido a mano desde fichas públicas · sin votos de Parfumo',
+  custom: 'Personalizada',
+  customDetail: 'Creada por ti en este navegador',
+}
+
+export const customFragrance = {
+  open: 'Añadir fragancia',
+  openLabel: '¿No encuentras un perfume? Añádelo a mano a tu colección',
+  title: 'Añadir fragancia',
+  intro:
+    'Para perfumes que tienes y no están en el catálogo. Se guardan solo en este navegador y cuentan para tu perfil, el detector de vacíos y el frasco.',
+  name: 'Nombre',
+  brand: 'Marca',
+  accords: 'Acordes principales',
+  accordsHint: 'Marca al menos uno, en orden de importancia: el primero que marques pesa más.',
+  notes: 'Notas (opcional)',
+  notesHint:
+    'Separadas por comas y en inglés, como en el catálogo: bergamot, vanilla, ambergris. Las que el catálogo no reconozca se guardan, pero no cuentan para el cálculo.',
+  proposalNote:
+    'Si quieres que entre al catálogo para todos, después podrás usar «Proponer al catálogo»: se abre GitHub con los datos listos, tú decides si lo envías desde tu cuenta (el reporte es público) y lo revisamos a mano antes de añadirlo. Desde aquí no se envía nada.',
+  save: 'Guardar en mi colección',
+  cancel: 'Cancelar',
+  close: 'Cerrar «Añadir fragancia»',
+  errorSummary: 'Revisa los campos marcados.',
+  added: (name: string) => `Añadiste ${name} a tu colección como fragancia personalizada.`,
+  duplicate: 'Ya tienes una fragancia personalizada con esa marca y ese nombre.',
+  limit: (max: number) => `Llegaste al máximo de ${max} fragancias personalizadas.`,
+  listTitle: 'Tus fragancias personalizadas',
+  propose: 'Proponer al catálogo',
+  proposeLabel: (name: string, brand: string) =>
+    `Proponer ${name}, de ${brand}, al catálogo (abre GitHub en una pestaña nueva; el reporte es público)`,
+  remove: (name: string) => `Eliminar ${name} de tus fragancias personalizadas`,
+  removeConfirm: (name: string) => `¿Eliminar «${name}»? Se borra de este navegador y no se puede deshacer.`,
+  removed: (name: string) => `Eliminaste ${name}.`,
+  unknownNotes: (n: number) => (n === 1 ? '1 nota no está en el catálogo' : `${n} notas no están en el catálogo`),
+}
+
 export const notice = {
   label: 'Aviso inicial',
   text: 'Es una herramienta estadística gratuita y no trabaja con ninguna marca. Tus datos no salen de este dispositivo. Antes de comprar, prueba el perfume en tu piel: puede causar alergias.',

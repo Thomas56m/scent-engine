@@ -8,8 +8,10 @@ import { LegalDialog } from './components/LegalDialog'
 import { Recommendations } from './components/Recommendations'
 import { Showcase } from './components/Showcase'
 import { scrollToElement } from './components/ui'
+import { customFragrance } from './config/siteConfig'
 import { useBottleTone, type BottleSelection } from './hooks/useBottleTone'
 import { useScentEngine } from './hooks/useScentEngine'
+import { MAX_CUSTOM, type CustomFragrance } from './lib/custom'
 import { legalDocFromHash, type LegalDocId } from './lib/legal'
 import { MAX_COLLECTION, type Preferences } from './lib/prefs'
 
@@ -78,6 +80,26 @@ export default function App() {
     [showInBottle],
   )
 
+  const { addCustom, removeCustom, termIndex } = engine
+  /** Si la fragancia borrada era la del frasco, el frasco vuelve a tu perfil o a los filtros. */
+  const deleteCustom = useCallback(
+    (id: string) => {
+      removeCustom(id)
+      setSelection((s) => (s?.kind === 'perfume' && s.id === id ? null : s))
+    },
+    [removeCustom],
+  )
+  const saveCustom = useCallback(
+    (fragrance: CustomFragrance): string | null => {
+      const problem = addCustom(fragrance)
+      return problem === 'duplicate' ? customFragrance.duplicate
+        : problem === 'limit' ? customFragrance.limit(MAX_CUSTOM)
+        : null
+    },
+    [addCustom],
+  )
+  const isKnownNote = useCallback((note: string) => termIndex.has(`n:${note}`), [termIndex])
+
   const returnTo = selection?.returnTo
   const onReturn = returnTo ? () => reveal(returnTo) : null
 
@@ -116,10 +138,16 @@ export default function App() {
               <div className="lg:col-span-6">
                 <CollectionPanel
                   perfumes={engine.perfumes}
-                  owned={engine.owned}
+                  owned={engine.ownedCatalog}
                   ownedIds={engine.ownedIds}
                   limit={MAX_COLLECTION}
+                  custom={engine.custom}
+                  isKnownNote={isKnownNote}
+                  shownId={selection?.kind === 'perfume' ? selection.id : null}
                   onToggle={engine.toggle}
+                  onAddCustom={saveCustom}
+                  onRemoveCustom={deleteCustom}
+                  onShow={showPerfume}
                   onExport={engine.exportBackup}
                   onImport={engine.importBackup}
                   onWipe={engine.wipe}

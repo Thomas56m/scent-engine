@@ -72,8 +72,11 @@ jobs:
 
       - name: Compile and smoke test CLI
         run: |
-          python -m py_compile build_dataset.py
+          python -m py_compile build_dataset.py supplements.py
           python build_dataset.py --help
+
+      - name: Validate curated supplements and run tests
+        run: python -m unittest discover -s tests -v
 
   # Despliegue continuo: solo en push a main y solo si las verificaciones pasaron.
   # El token vive en el entorno "production", restringido a la rama main.

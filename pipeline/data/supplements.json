@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "brand": "Rasasi",
+      "name": "Hawas Malibu",
+      "year": 2025,
+      "concentration": "Eau de Parfum",
+      "accords": ["sweet", "fruity", "creamy", "fresh", "citrus"],
+      "notes": {
+        "top": ["pineapple", "orange", "grapefruit"],
+        "heart": ["orris root", "lavender", "amber"],
+        "base": ["tonka bean", "musk", "patchouli", "cashmeran"]
+      },
+      "sources": [
+        { "title": "Parfumo: Hawas Malibu (acordes)", "url": "https://www.parfumo.com/Perfumes/Rasasi/hawas-malibu-malibu" },
+        { "title": "Fragrantica: Hawas Malibu (año y pirámide)", "url": "https://www.fragrantica.com/perfume/Rasasi/Hawas-Malibu-112707.html" },
+        { "title": "Basenotes: Hawas Malibu", "url": "https://basenotes.com/fragrances/hawas-malibu-by-rasasi.26285252" }
+      ],
+      "curatedAt": "2026-12-02"
+    },
+    {
+      "brand": "Rasasi",
+      "name": "Hawas for Him",
+      "year": 2015,
+      "concentration": null,
+      "accords": ["fresh", "fruity", "sweet", "aquatic", "synthetic"],
+      "notes": {
+        "top": ["apple", "bergamot", "pear", "cinnamon", "lemon", "pineapple"],
+        "heart": ["melon", "orange blossom", "plum", "violet", "cardamom"],
+        "base": ["musk", "ambergris", "amberwood", "cedarwood", "patchouli", "sandalwood"]
+      },
+      "sources": [
+        { "title": "Parfumo: Hawas for Him (registro del dataset de origen, sin votos)", "url": "https://www.parfumo.com/Perfumes/Rasasi/Hawas_for_Men" }
+      ],
+      "curatedAt": "2026-12-02"
+    }
+  ]
+}

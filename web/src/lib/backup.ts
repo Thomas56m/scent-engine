@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CustomListSchema, type CustomFragrance } from './custom'
 import { CollectionSchema, PreferencesSchema, type Preferences } from './prefs'
 
 /**
@@ -6,29 +7,39 @@ import { CollectionSchema, PreferencesSchema, type Preferences } from './prefs'
  * servidor. Al importar se valida de forma estricta con zod y, si algo falla, se rechaza completo.
  */
 
-/** Un respaldo legítimo (500 IDs + preferencias) ocupa unos 10 KB. */
-export const MAX_BACKUP_BYTES = 64 * 1024
+/**
+ * Un respaldo legítimo ocupa como mucho unos 80 KB: 500 IDs y preferencias (unos 10 KB) más 50
+ * fragancias personalizadas con todos sus campos al máximo.
+ */
+export const MAX_BACKUP_BYTES = 128 * 1024
 
 export const BackupSchema = z.strictObject({
   app: z.literal('scent-engine'),
   kind: z.literal('backup'),
-  version: z.literal(1),
+  // v1: colección y filtros. v2 añade las fragancias personalizadas. Se aceptan las dos.
+  version: z.union([z.literal(1), z.literal(2)]),
   exportedAt: z.iso.datetime({ offset: true }),
   collection: CollectionSchema,
   preferences: PreferencesSchema.optional(),
+  custom: CustomListSchema.optional(),
 })
 
 export type Backup = z.infer<typeof BackupSchema>
 
-export function createBackup(collection: readonly string[], preferences: Preferences): Blob {
+export function createBackup(
+  collection: readonly string[],
+  preferences: Preferences,
+  custom: readonly CustomFragrance[],
+): Blob {
   const backup: Backup = {
     app: 'scent-engine',
     kind: 'backup',
-    version: 1,
+    version: 2,
     // Minimización: solo la fecha (sin hora) en que se generó el respaldo.
     exportedAt: `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`,
     collection: [...new Set(collection)],
     preferences,
+    custom: [...custom],
   }
   const parsed = BackupSchema.parse(backup)
   return new Blob([JSON.stringify(parsed, null, 2)], { type: 'application/json' })

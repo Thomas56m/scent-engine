@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Eye } from 'lucide-react'
 import { averageAccords, moodOfAccord, PALETTE } from '../config/olfactoryPalette'
-import { results, sections, showcase } from '../config/siteConfig'
+import { origins, results, sections, showcase } from '../config/siteConfig'
 import type { AccordWeight, ContextIndex, ContextProfile } from '../lib/context'
 import type { Recommendation } from '../lib/engine'
 import { count, percent } from '../lib/format'
@@ -96,12 +96,16 @@ export function Comparator({ owned, ownedProfiles, recommendations, contexts, db
       pyramid: pyramidOf(rec.perfume, db),
       similarity: owned.length > 0 ? rec.affinity : null,
       novelty: rec.nearest ? 1 - rec.nearest.similarity : null,
-      rating: ratingText(rec.perfume.rating, rec.perfume.votes, db.ratingScale),
+      rating:
+        rec.perfume.origin === 'supplement'
+          ? `${origins.supplement} · sin votos de Parfumo`
+          : ratingText(rec.perfume.rating, rec.perfume.votes, db.ratingScale),
       selection: { kind: 'perfume', id: rec.perfume.id, returnTo: `cmp-btn-${key}` },
     })
     const best = recommendations[0]
     if (best) cols.push(fromRec('best', 'Mejor coincidencia', best))
-    const gem = recommendations.find((r) => r !== best && r.perfume.votes < results.fewVotes)
+    // Joya oculta: pocos votos en Parfumo. Un suplemento curado no cuenta: no tiene votos, no es «poco conocido».
+    const gem = recommendations.find((r) => r !== best && r.perfume.origin === 'parfumo' && r.perfume.votes < results.fewVotes)
     if (gem) cols.push(fromRec('gem', 'Joya oculta', gem))
     return cols
   }, [owned, ownedProfiles, recommendations, contexts, db])

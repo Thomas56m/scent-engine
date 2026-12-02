@@ -14,15 +14,20 @@ Pasos:
   4. Filtra perfumes con menos de --min-votes votos (30 por defecto) y quita duplicados exactos.
   5. Construye un vector disperso por perfume con ponderación piramidal (salida < corazón < fondo)
      más los acordes principales, usando DictVectorizer de scikit-learn.
-  6. Exporta web/public/data/perfumes_db.json en formato compacto (esquema v2):
+  6. Añade los suplementos curados de data/supplements.json (lanzamientos que el dataset no trae o
+     que descarta por no tener votos). Salen sin calificación ni votos y marcados como
+     «suplemento curado» (ver supplements.py).
+  7. Exporta web/public/data/perfumes_db.json en formato compacto (esquema v3):
        - "brands" y "concentrations": diccionarios; cada perfume guarda índices a ellos.
        - "perfumes": tuplas [id, nombre, marca, concentración, año, rating, votos, índices, pesos].
        - Pesos enteros (peso x 100). El navegador los normaliza (L2) al validar el archivo,
          y calcula ahí la popularidad amortiguada ln(1 + votos) / ln(1 + votos_max).
+       - "supplements": IDs de los suplementos curados y su rótulo de origen.
 
 Uso:
   python build_dataset.py --download
   python build_dataset.py --input raw_data/otro.csv --min-votes 50 --max-mb 2.5
+  python build_dataset.py --no-supplements
 """
 
 from __future__ import annotations
@@ -44,9 +49,12 @@ import pandas as pd
 import requests
 from sklearn.feature_extraction import DictVectorizer
 
+from supplements import ORIGIN_LABEL, Supplement, SupplementError, load_supplements
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_RAW_DIR = SCRIPT_DIR / "raw_data"
 DEFAULT_OUTPUT = SCRIPT_DIR.parent / "web" / "public" / "data" / "perfumes_db.json"
+DEFAULT_SUPPLEMENTS = SCRIPT_DIR / "data" / "supplements.json"
 
 # Origen fijado: repositorio, commit y checksum verificados el 2026-12-01.
 HF_REPO = "junyeong-nero/perfume-dataset"
@@ -56,7 +64,7 @@ HF_SHA256 = "bc7f91d13582deda241977a31eaeedbf7dba85cd1e91dc39bd6b62e0f1151af6"
 RAW_FILENAME = "parfumo_perfume_dataset.parquet"
 MAX_DOWNLOAD_BYTES = 200_000_000
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 LICENSE = "CC BY-NC-SA 4.0"
 SOURCE = "Parfumo vía TidyTuesday 2024-12-10 (Hugging Face: junyeong-nero/perfume-dataset)"
 SOURCE_URL = "https://huggingface.co/datasets/junyeong-nero/perfume-dataset"
@@ -65,6 +73,11 @@ RATING_SCALE = 10  # Parfumo califica de 0 a 10
 # Pesos de la pirámide olfativa. Las notas de fondo duran más en la piel y
 # definen el carácter del perfume, por eso pesan más que las de salida.
 PYRAMID_WEIGHTS = {"top": 0.6, "heart": 1.0, "base": 1.4}
+# Notas sin capa conocida (suplementos con «otherNotes» y fragancias personalizadas en la web).
+# Su peso no coincide con ninguna capa, así que la interfaz no las coloca en la pirámide.
+UNTIERED_NOTE_WEIGHT = 0.9
+SUPPLEMENTS_NOTE = ("Lanzamientos añadidos a mano a partir de fichas públicas (fabricante, Parfumo y otras), "
+                    "solo con notas y acordes: sin calificación ni votos de Parfumo.")
 # Peso de los acordes principales; decae según su posición (1.º acorde > 5.º acorde).
 ACCORD_WEIGHT = 0.8
 ACCORD_DECAY = 0.1
@@ -280,6 +293,8 @@ def build_features(row: pd.Series, accord_cols: list[str]) -> dict[str, float]:
     for tier, weight in PYRAMID_WEIGHTS.items():
         for note in parse_tokens(row[tier]):
             put(f"n:{note}", weight)
+    for note in parse_tokens(row.get("other")):
+        put(f"n:{note}", UNTIERED_NOTE_WEIGHT)
 
     accords: list[str] = []
     for col in accord_cols:
@@ -290,7 +305,37 @@ def build_features(row: pd.Series, accord_cols: list[str]) -> dict[str, float]:
     return features
 
 
-def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float) -> None:
+def supplement_rows(supplements: list[Supplement], catalog: pd.DataFrame) -> pd.DataFrame:
+    """Convierte los suplementos en filas del mismo formato. Falla si alguno ya está en el catálogo."""
+    existing = set(
+        catalog["brand"].str.lower() + "|" + catalog["name"].str.lower() + "|"
+        + catalog["year"].map(lambda y: "" if y is None or pd.isna(y) else str(int(y)))
+    )
+    rows = []
+    for sup in supplements:
+        key = f"{sup.brand.lower()}|{sup.name.lower()}|{'' if sup.year is None else sup.year}"
+        if key in existing:
+            raise SystemExit(f"El suplemento «{sup.brand} {sup.name}» ya está en el catálogo de Parfumo: "
+                             "quítalo de data/supplements.json.")
+        rows.append({
+            "name": sup.name,
+            "brand": sup.brand,
+            "concentration": sup.concentration or "",
+            "year": float(sup.year) if sup.year is not None else None,
+            "rating": None,
+            "votes": 0,
+            "top": list(sup.notes["top"]),
+            "heart": list(sup.notes["heart"]),
+            "base": list(sup.notes["base"]),
+            "other": list(sup.other_notes),
+            "accords": list(sup.accords),
+            "_supplement": True,
+        })
+    return pd.DataFrame(rows)
+
+
+def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float,
+        supplements_path: Path | None = DEFAULT_SUPPLEMENTS) -> None:
     raw = read_input(input_path)
     print(f"[1/6] Leídas {len(raw):,} filas y {raw.shape[1]} columnas de {input_path.name}")
 
@@ -321,6 +366,18 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float) -> N
         .drop(columns="_key")
         .reset_index(drop=True)
     )
+    df["other"] = None
+    df["_supplement"] = False
+
+    if supplements_path is not None:
+        try:
+            supplements = load_supplements(supplements_path)
+        except (OSError, SupplementError) as exc:
+            raise SystemExit(f"Suplementos inválidos: {exc}") from exc
+        if supplements:
+            extra = supplement_rows(supplements, df)
+            df = pd.concat([df, extra.reindex(columns=df.columns)], ignore_index=True)
+        print(f"      + {len(supplements)} suplementos curados de {supplements_path.name}")
 
     accord_cols = [c for c in df.columns if c.startswith("accord_")]
     feature_dicts = [build_features(row, accord_cols) for _, row in df.iterrows()]
@@ -343,6 +400,7 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float) -> N
     concentrations = sorted(c for c in df["concentration"].unique().tolist() if c)
     concentration_index = {c: i for i, c in enumerate(concentrations)}
     used_ids: set[str] = set()
+    supplement_ids: list[str] = []
     perfumes: list[list[object]] = []
     for idx, row in df.iterrows():
         year = row["year"]
@@ -357,6 +415,8 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float) -> N
             pid = stable_id(row["brand"], row["name"], year_out, row["concentration"], salt)
             salt += 1
         used_ids.add(pid)
+        if row["_supplement"]:
+            supplement_ids.append(pid)
 
         start, end = matrix.indptr[idx], matrix.indptr[idx + 1]
         weights = np.rint(matrix.data[start:end] * WEIGHT_SCALE).astype(int)
@@ -366,12 +426,13 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float) -> N
             brand_index[row["brand"]],
             concentration_index.get(row["concentration"]),
             year_out,
-            rating_out,
-            int(row["votes"]),
+            None if row["_supplement"] else rating_out,
+            0 if row["_supplement"] else int(row["votes"]),
             matrix.indices[start:end].tolist(),
             weights.tolist(),
         ])
-    print(f"[5/6] {len(perfumes):,} perfumes de {len(brands):,} marcas codificados como tuplas")
+    print(f"[5/6] {len(perfumes):,} perfumes de {len(brands):,} marcas codificados como tuplas "
+          f"({len(supplement_ids)} suplementos curados)")
 
     db = {
         "version": SCHEMA_VERSION,
@@ -381,12 +442,13 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float) -> N
         "sourceUrl": SOURCE_URL,
         "ratingScale": RATING_SCALE,
         "weightScale": WEIGHT_SCALE,
-        "weights": {**PYRAMID_WEIGHTS, "accord": ACCORD_WEIGHT},
+        "weights": {**PYRAMID_WEIGHTS, "accord": ACCORD_WEIGHT, "untiered": UNTIERED_NOTE_WEIGHT},
         "fields": ["id", "name", "brand", "concentration", "year", "rating", "votes", "i", "w"],
         "vocab": vocab,
         "brands": brands,
         "concentrations": concentrations,
         "perfumes": perfumes,
+        "supplements": {"origin": ORIGIN_LABEL, "note": SUPPLEMENTS_NOTE, "ids": supplement_ids},
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8") as fh:
@@ -406,6 +468,9 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Ruta del JSON de salida")
     parser.add_argument("--min-votes", type=int, default=30, help="Votos mínimos para incluir un perfume")
     parser.add_argument("--max-mb", type=float, default=2.5, help="Tamaño máximo permitido del JSON (MB)")
+    parser.add_argument("--supplements", type=Path, default=DEFAULT_SUPPLEMENTS,
+                        help="JSON de suplementos curados (por defecto: data/supplements.json)")
+    parser.add_argument("--no-supplements", action="store_true", help="No añade los suplementos curados")
     parser.add_argument("--download", action="store_true",
                         help=f"Descarga y verifica {HF_REPO}@{HF_REVISION[:7]} en raw_data/ antes de procesar")
     args = parser.parse_args()
@@ -420,7 +485,7 @@ def main() -> None:
         input_path = candidates[0]
     if not input_path.is_file():
         raise SystemExit(f"No existe el archivo {input_path}")
-    run(input_path, args.output, args.min_votes, args.max_mb)
+    run(input_path, args.output, args.min_votes, args.max_mb, None if args.no_supplements else args.supplements)
 
 
 if __name__ == "__main__":

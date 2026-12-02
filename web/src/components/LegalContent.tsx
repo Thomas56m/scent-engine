@@ -19,6 +19,7 @@ function H({ children }: { children: ReactNode }) {
 
 const KEYS = [
   ['scent-engine:collection:v1', 'Los identificadores de los perfumes de tu colección (máximo 500).'],
+  ['scent-engine:custom:v1', 'Las fragancias que añadiste a mano: nombre, marca, acordes y notas (máximo 50).'],
   ['scent-engine:preferences:v1', 'Tus filtros: clima, momento, estilo, novedad, balance y lista negra.'],
   ['scent-engine:notice-ack:v1', 'Que ya cerraste el aviso inicial (guarda un 1).'],
 ] as const
@@ -71,9 +72,19 @@ const BODIES: Record<LegalDocId, ReactNode> = {
         almacenamiento (por ejemplo, en modo privado), la app sigue funcionando y lo olvida todo al cerrar la pestaña. El
         perfume que eliges para ver en el frasco 3D no se guarda.
       </p>
+      <H>Proponer una fragancia al catálogo</H>
+      <p>
+        Junto a cada fragancia personalizada hay un enlace, «Proponer al catálogo». Al usarlo, tu navegador abre GitHub
+        con un reporte ya escrito que lleva el nombre, la marca, los acordes y las notas de esa fragancia, y nada más.
+        Hasta ese momento no se ha enviado nada: eres tú quien decide si lo publica, con tu cuenta de GitHub y bajo las
+        condiciones y la política de privacidad de GitHub. Ten en cuenta que los reportes son públicos y muestran tu
+        usuario. Las propuestas se revisan a mano y solo entran al catálogo si se pueden comprobar con fuentes públicas.
+        No escribas datos personales en ellas.
+      </p>
       <H>Tus derechos</H>
       <p>
-        Como los datos están solo en tu equipo, los controlas tú. Puedes exportarlos a un archivo <code>.json</code> que
+        Como los datos están solo en tu equipo, los controlas tú. Puedes eliminar cada fragancia personalizada
+        desde «Mi colección». Puedes exportarlos a un archivo <code>.json</code> que
         queda en tu dispositivo e importarlos de nuevo; cada importación te pide una autorización expresa. También puedes
         borrarlos cuando quieras con «Borrar mis datos» o limpiando los datos del sitio en el navegador.
       </p>
@@ -117,6 +128,13 @@ const BODIES: Record<LegalDocId, ReactNode> = {
         licencia MIT (lo explicamos en «Datos y atribución»). Las marcas y los nombres de productos pertenecen a sus dueños y
         aparecen solo para identificarlos.
       </p>
+      <H>Fragancias personalizadas y propuestas</H>
+      <p>
+        Lo que añades con «Añadir fragancia» es tuyo y se queda en tu navegador. Si lo propones al catálogo, confirmas que
+        los datos salen de fuentes públicas y que no incluyen datos personales. Cada propuesta se revisa a mano: podemos
+        corregirla, pedir fuentes o no incluirla. Si se acepta, se publica como «suplemento curado», con licencia
+        CC BY-NC-SA 4.0 como el resto de los datos.
+      </p>
       <H>Sin garantías</H>
       <p>
         El servicio se ofrece tal cual, sin garantía de que esté siempre disponible. En la medida que lo permita la ley, el
@@ -139,7 +157,8 @@ const BODIES: Record<LegalDocId, ReactNode> = {
       </p>
       <H>Almacenamiento local, que no es lo mismo que una cookie</H>
       <p>
-        La app usa <code>localStorage</code> solo para recordar tu colección y tus filtros en este dispositivo. Esos datos no
+        La app usa <code>localStorage</code> solo para recordar tu colección, tus fragancias personalizadas y tus
+        filtros en este dispositivo. Esos datos no
         viajan con cada petición ni salen del navegador:
       </p>
       <StorageTable />
@@ -195,6 +214,14 @@ const BODIES: Record<LegalDocId, ReactNode> = {
         De la comunidad de <External href="https://www.parfumo.com/">Parfumo</External>. Los recopiló Olga G., se curaron para
         TidyTuesday (2024-12-10) y están publicados en Hugging Face como{' '}
         <External href="https://huggingface.co/datasets/junyeong-nero/perfume-dataset">junyeong-nero/perfume-dataset</External>.
+      </p>
+      <H>Suplementos curados</H>
+      <p>
+        El dataset llega hasta 2024 y descarta los perfumes con menos de 30 votos. Para cubrir algunos huecos, un puñado de
+        lanzamientos se añade a mano (por ejemplo, Rasasi Hawas Malibu, de 2025). Cada uno lleva solo marca, nombre, año,
+        concentración, acordes y notas tomados de fichas públicas (del fabricante, de Parfumo o de tiendas), sin
+        calificaciones ni votos, y en la interfaz aparece como «suplemento curado». Como no tienen votos, no se presentan
+        como «poco conocidos».
       </p>
       <H>Qué cambiamos</H>
       <p>

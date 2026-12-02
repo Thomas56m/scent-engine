@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { Eye, Gem, Moon, SunMedium } from 'lucide-react'
-import { results, showcase } from '../config/siteConfig'
+import { origins, results, showcase } from '../config/siteConfig'
 import { SEASON_LABELS, type ContextProfile } from '../lib/context'
 import type { Recommendation } from '../lib/engine'
 import { count, percent } from '../lib/format'
@@ -59,7 +59,12 @@ export const RecommendationCard = memo(function RecommendationCard({ rec, rank, 
           {String(rank).padStart(2, '0')}
         </span>
         <div className="text-right">
-          {p.rating !== null ? (
+          {p.origin === 'supplement' ? (
+            <>
+              <p className="text-sm font-semibold">{origins.supplement}</p>
+              <p className="mt-1 max-w-[12rem] text-xs text-muted">{origins.supplementDetail}</p>
+            </>
+          ) : p.rating !== null ? (
             <p className="font-display text-3xl leading-none tabular-nums">
               {p.rating.toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
               <span className="text-base text-muted">/{ratingScale}</span>
@@ -67,9 +72,11 @@ export const RecommendationCard = memo(function RecommendationCard({ rec, rank, 
           ) : (
             <p className="text-sm text-muted">Sin calificación</p>
           )}
-          <p className="mt-1 text-xs text-muted">
-            Comunidad Parfumo · {count(p.votes)} votos
-          </p>
+          {p.origin !== 'supplement' && (
+            <p className="mt-1 text-xs text-muted">
+              Comunidad Parfumo · {count(p.votes)} votos
+            </p>
+          )}
         </div>
       </header>
 
@@ -143,7 +150,7 @@ export const RecommendationCard = memo(function RecommendationCard({ rec, rank, 
               {t === 'day' ? 'Día' : 'Noche'}
             </li>
           ))}
-          {p.votes < results.fewVotes && (
+          {p.origin === 'parfumo' && p.votes < results.fewVotes && (
             <li className="flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-semibold">
               <Gem className="size-3" aria-hidden /> Poco conocido
             </li>

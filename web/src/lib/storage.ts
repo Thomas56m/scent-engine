@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CustomListSchema, type CustomFragrance } from './custom'
 import { CollectionSchema, DEFAULT_PREFERENCES, PreferencesSchema, type Preferences } from './prefs'
 
 /**
@@ -10,6 +11,7 @@ const PREFIX = 'scent-engine:'
 const COLLECTION_KEY = `${PREFIX}collection:v1`
 const PREFERENCES_KEY = `${PREFIX}preferences:v1`
 const NOTICE_KEY = `${PREFIX}notice-ack:v1`
+const CUSTOM_KEY = `${PREFIX}custom:v1`
 
 function read<T>(key: string, schema: z.ZodType<T>): T | null {
   try {
@@ -34,12 +36,22 @@ function write<T>(key: string, schema: z.ZodType<T>, value: T): void {
   }
 }
 
+/** Una lista vacía no se guarda: se borra la clave (minimización, y «Borrar mis datos» no deja rastro). */
+function remove(key: string): void {
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // Sin acceso al almacenamiento no hay nada que borrar.
+  }
+}
+
 export function loadCollection(): string[] {
   return read(COLLECTION_KEY, CollectionSchema) ?? []
 }
 
 export function saveCollection(ids: readonly string[]): void {
-  write(COLLECTION_KEY, CollectionSchema, [...new Set(ids)])
+  if (ids.length === 0) remove(COLLECTION_KEY)
+  else write(COLLECTION_KEY, CollectionSchema, [...new Set(ids)])
 }
 
 export function loadPreferences(): Preferences {
@@ -48,6 +60,16 @@ export function loadPreferences(): Preferences {
 
 export function savePreferences(prefs: Preferences): void {
   write(PREFERENCES_KEY, PreferencesSchema, prefs)
+}
+
+/** Fragancias personalizadas («Añadir fragancia»). */
+export function loadCustom(): CustomFragrance[] {
+  return read(CUSTOM_KEY, CustomListSchema) ?? []
+}
+
+export function saveCustom(list: readonly CustomFragrance[]): void {
+  if (list.length === 0) remove(CUSTOM_KEY)
+  else write(CUSTOM_KEY, CustomListSchema, [...list])
 }
 
 const NoticeSchema = z.literal(1)

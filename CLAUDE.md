@@ -10,6 +10,13 @@ publica en Cloudflare Pages.
   100 % estático.
 - Ninguna funcionalidad puede enviar datos del usuario fuera del navegador. Prohibido añadir
   `fetch` a orígenes externos, SDKs de tracking, píxeles o fuentes/CDNs de terceros.
+- Única excepción, y solo por acción explícita del usuario: «Proponer al catálogo»
+  (`proposalUrl` en `web/src/lib/custom.ts`) es un enlace `<a target="_blank" rel="noopener
+  noreferrer">` a `https://github.com/Thomas56m/scent-engine/issues/new` con título y cuerpo en la URL.
+  Lleva solo los datos de esa fragancia personalizada (nombre, marca, acordes y notas), nunca la
+  colección, los filtros ni identificadores. No se abre ni se envía nada de forma automática, y el
+  modal y la Política de Privacidad avisan que el reporte es público. No añadas otros enlaces que
+  saquen datos del usuario sin consultarlo antes.
 - El único recurso remoto permitido es el propio origen (`/data/perfumes_db.json`, `/assets/*`).
 - Si una tarea parece requerir backend, detente y consúltalo antes de implementar nada.
 
@@ -21,7 +28,10 @@ publica en Cloudflare Pages.
   (`web/pwa/sw.template.js`) usa Cache API solo para archivos públicos del propio origen (app y
   catálogo); nunca debe guardar ni interceptar datos del usuario ni peticiones a otros orígenes.
 - Todo acceso va en `try/catch` (modo privado, cuota llena) y la app debe seguir funcionando sin él.
-- Toda lectura/escritura pasa por `web/src/lib/storage.ts`.
+- Toda lectura/escritura pasa por `web/src/lib/storage.ts`. Claves actuales: `collection:v1`,
+  `custom:v1` (fragancias personalizadas), `preferences:v1` y `notice-ack:v1`. Las listas vacías
+  borran su clave en vez de guardar `[]`. Una clave nueva exige actualizar la tabla de la Política de
+  Privacidad (`KEYS` en `LegalContent.tsx`).
 
 ## Validación estricta con zod
 
@@ -81,7 +91,7 @@ publica en Cloudflare Pages.
 - Las calificaciones están en la escala original de Parfumo (0 a 10, `ratingScale`). No convertirlas
   a otra escala sin indicarlo (Ley 1480: información veraz).
 
-## Formato de `perfumes_db.json` (esquema v2)
+## Formato de `perfumes_db.json` (esquema v3)
 
 - Tuplas `[id, nombre, marca, concentración, año, rating, votos, índices, pesos]`, con marcas y
   concentraciones en diccionarios y pesos enteros (peso × 100). Debe pesar menos de 2,5 MB: el
@@ -93,7 +103,36 @@ publica en Cloudflare Pages.
   su capa (`weights.top/heart/base × weightScale`, hoy 60/100/140) y el pipeline conserva el mayor si
   una nota se repite. Si cambias esos pesos, cómo se combinan las notas repetidas o les aplicas otra
   transformación (TF-IDF, normalización), revisa `pyramid.ts` en el mismo cambio.
-- Cualquier cambio de formato exige subir `version`, actualizar el esquema zod y un commit con `!`.
+- Pesos de notas: 60/100/140 por capa y `weights.untiered` (90) para notas sin capa conocida
+  (`otherNotes` de un suplemento o notas de una fragancia personalizada); la pirámide no las muestra.
+- `supplements` lista los IDs de los suplementos curados (`origin: "suplemento curado"`). El esquema zod
+  exige que cada uno exista y que tenga rating nulo y 0 votos.
+- Cualquier cambio de formato exige subir `version`, actualizar el esquema zod y un commit con `!` o un
+  pie `BREAKING CHANGE:`.
+
+## Catálogo suplementario y fragancias personalizadas
+
+- **Suplementos curados** (`pipeline/data/supplements.json`): perfumes que el dataset no trae
+  (posteriores a 2024) o que descarta por tener menos de 30 votos. Reglas (Ley 1480):
+  - Solo hechos verificables (marca, nombre, año, concentración, acordes y notas por capa), con al
+    menos una fuente pública `https` por entrada. Nunca calificaciones ni votos, aunque la fuente los
+    publique. No inventes datos: si una nota o el año no se pueden comprobar, déjalos fuera o en `null`.
+  - Acordes solo del vocabulario estándar de 21 (`ALLOWED_ACCORDS` en `pipeline/supplements.py`, que debe
+    coincidir con `ACCORD_KEYS`/`ACCORDS` de `web/src/lib/context.ts`; lo comprueba una prueba).
+    Nombres de notas en minúsculas y en inglés, como en el vocabulario del catálogo.
+  - Una entrada que ya esté en el catálogo de Parfumo hace fallar el build: quítala del archivo.
+  - Las fuentes no se exportan: `perfumes_db.json` no lleva URLs.
+  - En la web se rotulan «Suplemento curado · sin votos de Parfumo», reciben la popularidad mediana
+    (`hydrate` en `schema.ts`) y nunca cuentan como «Poco conocido» ni como *Joya oculta*.
+- **Fragancias personalizadas** (`web/src/lib/custom.ts`, modal `CustomFragranceDialog.tsx`):
+  se validan con `CustomFragranceSchema` al crearlas, al leerlas de `localStorage` y al importar un
+  respaldo (v2). Son parte de la colección (perfil, vacíos, comparador, frasco, respaldo) pero nunca se
+  recomiendan ni entran al buscador del catálogo. Llevan la etiqueta «Personalizada».
+- **Contribuciones vía GitHub Issues**: «Proponer al catálogo» genera un bloque JSON en el formato de
+  `supplements.json` sin fuentes ni `curatedAt`, para que no pase la validación sin revisión. Para
+  aceptar una propuesta: comprueba los datos con al menos una fuente pública, reparte las notas en
+  `top`/`heart`/`base` si se puede (si no, déjalas en `otherNotes`), añade `sources` y `curatedAt`, pega la
+  entrada, ejecuta las pruebas y el pipeline, y cierra el issue enlazando el commit.
 
 ## Arquitectura de `web/src`
 
@@ -194,6 +233,7 @@ frasco 3D en el hero. Los cambios visuales deben mantener este sistema, no crear
 # Pipeline
 cd pipeline && python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && python build_dataset.py --download
+python -m unittest discover -s tests -v   # validador de suplementos e integración en el ETL
 
 # Web
 cd web && npm ci
@@ -204,7 +244,8 @@ npm run build        # build de producción
 ```
 
 Antes de dar una tarea por terminada en `web/`, ejecuta `npm run typecheck`, `npm run lint` y
-`npm run build`.
+`npm run build`. Si tocas `pipeline/` o `supplements.json`, ejecuta también las pruebas del pipeline y
+regenera `perfumes_db.json`.
 
 ## Commits: Conventional Commits
 

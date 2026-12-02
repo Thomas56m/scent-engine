@@ -79,8 +79,18 @@ interface AccordInfo {
   family: FamilyId
 }
 
-/** Los 21 acordes de Parfumo. Valores en [0, 1]; heurística revisable, no dato de la fuente. */
-const ACCORDS: Record<string, AccordInfo> = {
+/**
+ * Vocabulario estándar: los 21 acordes de Parfumo. Debe coincidir con ALLOWED_ACCORDS de
+ * pipeline/supplements.py (lo comprueban las pruebas del pipeline).
+ */
+export const ACCORD_KEYS = [
+  'citrus', 'fresh', 'aquatic', 'green', 'floral', 'powdery', 'fruity', 'sweet', 'gourmand', 'creamy', 'woody',
+  'earthy', 'chypre', 'oriental', 'spicy', 'resinous', 'leathery', 'smoky', 'animal', 'fougère', 'synthetic',
+] as const
+export type AccordKey = (typeof ACCORD_KEYS)[number]
+
+/** Valores en [0, 1]; heurística revisable, no dato de la fuente. */
+const ACCORDS: Record<AccordKey, AccordInfo> = {
   citrus: { label: 'Cítrico', season: [0.1, 0.3, 0.75, 1], time: [1, 0.2], style: { fresh: 1 }, family: 'citrusFresh' },
   fresh: { label: 'Fresco', season: [0.15, 0.35, 0.75, 1], time: [0.95, 0.3], style: { fresh: 1 }, family: 'citrusFresh' },
   aquatic: { label: 'Acuático', season: [0.05, 0.2, 0.6, 1], time: [0.95, 0.25], style: { fresh: 1 }, family: 'citrusFresh' },
@@ -139,8 +149,13 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+/** Busca un acorde sin resolver propiedades heredadas (las claves vienen del dataset o del usuario). */
+function accordInfo(key: string): AccordInfo | undefined {
+  return Object.hasOwn(ACCORDS, key) ? ACCORDS[key as AccordKey] : undefined
+}
+
 export function accordLabel(key: string): string {
-  return ACCORDS[key]?.label ?? capitalize(key)
+  return accordInfo(key)?.label ?? capitalize(key)
 }
 
 /** Etiqueta legible de un término del vocabulario ("a:sweet" → "Acorde: Dulce"). */
@@ -165,7 +180,7 @@ function profileOf(p: Perfume, vocab: readonly string[]): ContextProfile {
   const family = zeros(FAMILIES)
   let total = 0
   for (const { key, w } of found) {
-    const info = ACCORDS[key]
+    const info = accordInfo(key)
     if (!info || top === 0) continue
     const s = w / top
     total += s
