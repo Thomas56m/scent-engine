@@ -95,6 +95,29 @@ publica en Cloudflare Pages.
   transformación (TF-IDF, normalización), revisa `pyramid.ts` en el mismo cambio.
 - Cualquier cambio de formato exige subir `version`, actualizar el esquema zod y un commit con `!`.
 
+## Arquitectura de `web/src`
+
+Cada cosa tiene su sitio. Respeta estas capas y la dirección de las dependencias
+(`config` y `lib` no importan de `components` ni de `hooks`):
+
+| Carpeta | Qué va ahí | Qué no va ahí |
+| --- | --- | --- |
+| `config/` | `siteConfig.ts`: textos de la interfaz, métricas del hero, `results` (tamaño de página, máximo, *pool*, umbral de votos), navegación y metadatos legales. `olfactoryPalette.ts`: atmósferas del frasco y qué acordes, climas y estilos llevan a cada una. | Lógica, estado o JSX. |
+| `lib/` | Funciones puras y validación: motor (`engine.ts`), contexto estimado, pirámide, esquemas zod, `storage.ts`, respaldos, anclas legales. | React, DOM (salvo `storage.ts`, la descarga de `backup.ts` y el registro del service worker en `pwa.ts`) o textos de interfaz. |
+| `hooks/` | Estado de React: `useScentEngine` (catálogo, colección, filtros, recomendaciones, persistencia vía `lib/storage.ts`), `useBottleTone` (color del frasco), `useReducedMotion`. | Marcado o estilos. |
+| `components/` | Bloques de la interfaz. `App.tsx` solo compone: no calcula ni persiste. | Cálculos pesados o acceso directo a `localStorage`. |
+| `components/three/` | Todo lo que toca three.js: `bottleScene.ts` (escena imperativa sin React), `PerfumeBottle3D.tsx` (monta y desmonta), `webgl.ts` (detección), `BottleFallback.tsx` (SVG). | Imports de `three` fuera de esta carpeta: romperían la carga diferida y meterían three.js en el bundle principal. |
+
+- Un texto nuevo de la interfaz va en `siteConfig.ts` si es de la portada, de una cabecera de sección o
+  compartido; los textos propios de un componente pueden quedarse en él. Todo texto se escribe en
+  español natural, sin frases de folleto.
+- El orden del color del frasco (`useBottleTone`) es: perfume elegido, perfil si se pidió desde el
+  comparador, filtros de clima/momento/estilo, promedio de la colección y ámbar por defecto. Cambiar un
+  filtro borra la selección de perfume. La selección no se persiste.
+- `docs/screenshots/` guarda las capturas del README (`hero-3d.webp`, `comparator.webp`,
+  `mobile-390.webp`), tomadas con Chromium sobre la versión desplegada, en WebP. Si cambias el aspecto
+  del hero, del comparador o de la vista móvil, vuelve a tomarlas.
+
 ## Diseño e interfaz
 
 Escaparate oscuro de alta perfumería: fondo `#060608`, luz ámbar y cobre, titulares monumentales y un
@@ -127,7 +150,11 @@ frasco 3D en el hero. Los cambios visuales deben mantener este sistema, no crear
   pide movimiento reducido; en otro caso se muestra `BottleFallback` (SVG). El lienzo es decorativo
   (`aria-hidden`) y lo que muestra el frasco se anuncia en el pie de la figura (`aria-live`). Todo lo que
   crees en la escena debe liberarse en `dispose()` (geometrías, materiales, texturas, `renderer`,
-  `forceContextLoss`), y el bucle se pausa fuera de la vista o con la pestaña oculta.
+  `forceContextLoss`), y el bucle se pausa fuera de la vista (`IntersectionObserver`) o con la pestaña
+  oculta. Si la escena lanza un error o se pierde el contexto WebGL, `Showcase` (con `ErrorBoundary`)
+  pasa a la ilustración: el 3D nunca debe poder romper la página. El chunk del visor pesa unos 145 kB
+  comprimidos; `chunkSizeWarningLimit: 600` en `vite.config.ts` existe solo por él. Si otro bloque
+  supera ese tamaño, divídelo en vez de subir el límite.
 - **Movimiento:** suave y breve. Toda animación o desplazamiento debe respetar
   `prefers-reduced-motion` (variantes `motion-safe:` y `scrollToElement` de `ui.ts`, que ya lo hace).
 - **Estimaciones:** clima, momento del día, estilo y familias se rotulan siempre como «estimado» en

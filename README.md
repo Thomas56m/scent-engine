@@ -13,6 +13,21 @@ hacia los mismos superventas.
 
 **Demo en vivo:** <https://scent-engine.pages.dev>
 
+![Hero de Scent Engine: el titular «Tu próxima fragancia» sobre un frasco de perfume 3D con líquido ámbar, atomizador de metal cepillado y la palabra «Esencia» en tipografía gigante al fondo](docs/screenshots/hero-3d.webp)
+
+<table>
+  <tr>
+    <td width="62%"><img src="docs/screenshots/comparator.webp" alt="Comparador de tres columnas: tu perfil actual, la mejor coincidencia y una joya oculta, con barras de acordes de colores, similitud, novedad, calificación de la comunidad y pirámide olfativa"></td>
+    <td width="38%"><img src="docs/screenshots/mobile-390.webp" alt="Vista móvil de 390 px con el titular y el frasco 3D ocupando el ancho de la pantalla"></td>
+  </tr>
+  <tr>
+    <td>Comparador: tu perfil frente a la mejor coincidencia y una joya oculta.</td>
+    <td>Móvil, 390 px.</td>
+  </tr>
+</table>
+
+Capturas tomadas con Chromium sobre la versión desplegada.
+
 ## El problema
 
 Los recomendadores clásicos tienen dos defectos que en perfumería se notan mucho:
@@ -85,6 +100,50 @@ Como cada peso de nota identifica su capa, la interfaz también reconstruye la p
 cada perfume (salida, corazón y fondo) sin cambiar el formato del archivo
 ([`web/src/lib/pyramid.ts`](web/src/lib/pyramid.ts)). Si una nota figura en varias capas, el
 pipeline conserva el peso mayor, así que aparece en la más profunda.
+
+### Front-end modular
+
+La aplicación web separa lo que se edita a mano (textos y colores), el estado y el cálculo, y la
+escena 3D:
+
+```mermaid
+flowchart TB
+    subgraph CFG["src/config · lo editable"]
+        SC[siteConfig.ts<br/>textos, métricas, tamaños, legales]
+        OP[olfactoryPalette.ts<br/>acordes, climas y estilos → atmósfera]
+    end
+    subgraph HK["src/hooks · estado"]
+        SE[useScentEngine<br/>catálogo, colección, filtros, rank]
+        BT[useBottleTone<br/>qué color toma el frasco]
+    end
+    subgraph UI["src/components"]
+        APP[App.tsx] --> SH[Showcase.tsx]
+        APP --> CMP[Comparator.tsx]
+        APP --> REC[Recommendations.tsx]
+        SH -->|React.lazy si hay WebGL 2| P3[three/PerfumeBottle3D.tsx]
+        SH -->|sin WebGL o movimiento reducido| FB[three/BottleFallback.tsx]
+        P3 --> BS[three/bottleScene.ts<br/>escena procedural]
+    end
+    SE --> APP
+    BT --> SH
+    OP --> BT
+    SC --> UI
+    LIB[src/lib<br/>engine, context, pyramid, schema, storage] --> SE
+```
+
+- **`src/config/`** guarda lo que se cambia sin tocar la lógica: los textos de la interfaz, las cifras
+  del hero, el tamaño de página, los títulos de los documentos legales y la paleta olfativa.
+- **`src/hooks/useScentEngine.ts`** concentra el estado (catálogo, colección, filtros y aviso leído) y
+  el cálculo de recomendaciones; mide cuánto tarda `rank` para la cifra del hero. **`useBottleTone`**
+  decide el color del frasco con este orden: el perfume que elegiste, tu perfil (si lo pediste desde
+  el comparador), los filtros de clima, momento y estilo, el promedio de tu colección y, si no hay nada,
+  el ámbar por defecto.
+- **`src/components/three/`** aísla three.js: `bottleScene.ts` es código imperativo sin React (crea,
+  anima y libera la escena), `PerfumeBottle3D.tsx` la monta y desmonta, `webgl.ts` comprueba si hay
+  WebGL 2 y `BottleFallback.tsx` es la ilustración SVG.
+- **`src/components/`** son los bloques de la interfaz. `Showcase.tsx` decide entre 3D e ilustración
+  y envuelve el visor en un `ErrorBoundary`: si three.js falla o el navegador pierde el contexto WebGL,
+  se pasa a la ilustración sin romper la página.
 
 ## El algoritmo
 
@@ -239,6 +298,9 @@ texturas generadas en el navegador, así que la CSP no cambia.
   colores, sin descargar three.js.
 - Al desmontarse libera geometrías, materiales, texturas y el contexto WebGL, y se pausa cuando sale
   de la vista o la pestaña queda en segundo plano.
+- Si el contexto WebGL se pierde o la escena lanza un error, `Showcase` cambia a la ilustración.
+- Tamaño en pantalla: limita la resolución a 2× y se adapta al contenedor con `ResizeObserver`; en
+  pantallas estrechas aleja la cámara para que el frasco quepa entero.
 
 Los textos editables viven en [`web/src/config/siteConfig.ts`](web/src/config/siteConfig.ts) y la
 paleta olfativa en `olfactoryPalette.ts`.
@@ -423,6 +485,7 @@ El archivo `_headers` se copia a `dist/` automáticamente.
 scent-engine/
 ├── .github/workflows/ci.yml   # typecheck, lint y build en cada push/PR; deploy en push a main
 ├── LICENSE                    # MIT (código)
+├── docs/screenshots/          # capturas del README (versión desplegada)
 ├── pipeline/
 │   ├── build_dataset.py       # ETL: Parquet -> vectores dispersos ponderados
 │   ├── requirements.txt
@@ -472,6 +535,7 @@ scent-engine/
 - **Código:** licencia [MIT](LICENSE).
 - **Tipografías:** Fraunces e Instrument Sans, licencia SIL Open Font License 1.1.
 - **Iconos:** [Lucide](https://lucide.dev/), licencia ISC.
+- **Motor 3D:** [three.js](https://threejs.org/), licencia MIT.
 
 Este proyecto no está afiliado a Parfumo ni a ninguna de las marcas mencionadas. Las calificaciones
 se muestran en la escala original de Parfumo (0 a 10).
