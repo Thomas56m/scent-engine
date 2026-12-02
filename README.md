@@ -10,7 +10,7 @@ Recomendador de perfumes que corre entero en el navegador. Le dices qué perfume
 otros que encajan con tu gusto, sin repetir lo que ya está en tu colección y sin empujarte siempre
 hacia los mismos superventas.
 
-**Demo en vivo:** _próximamente_ <!-- TODO: https://scent-engine.pages.dev -->
+**Demo en vivo:** <https://scent-engine.pages.dev>
 
 ## El problema
 
@@ -277,6 +277,14 @@ npm run preview      # sirve el build de producción
 | Directorio raíz | `web` |
 | Comando de build | `npm run build` |
 | Directorio de salida | `dist` |
+
+El sitio de producción se publica por subida directa con Wrangler (proyecto `scent-engine`):
+
+```bash
+cd web
+npm run build
+npx wrangler@4 pages deploy dist --project-name scent-engine --branch main
+```
 
 `perfumes_db.json` se versiona en el repositorio para que Cloudflare no necesite ejecutar Python.
 El archivo `_headers` se copia a `dist/` automáticamente.
