@@ -1,4 +1,5 @@
 import { CircleCheck, CircleDashed, CircleExclamationPoint, Search } from 'lucide-react'
+import { sections } from '../config/siteConfig'
 import { analyzeGaps, FAMILY_STYLE, type ContextProfile, type GapItem } from '../lib/context'
 import type { Preferences } from '../lib/prefs'
 
@@ -61,9 +62,9 @@ export function GapPanel({ profiles, onFill }: Props) {
       className="on-invert flex flex-col gap-6 rounded-[1.75rem] bg-invert p-6 text-invert-ink sm:p-8"
     >
       <header>
-        <p className="eyebrow text-invert-accent">II. Diagnóstico</p>
+        <p className="eyebrow text-invert-accent">{sections.gaps.eyebrow}</p>
         <h2 id="gaps-title" className="font-display-tight mt-2 text-4xl sm:text-5xl">
-          Detector de vacíos
+          {sections.gaps.title}
         </h2>
         <p className="mt-3 text-sm text-invert-muted">
           {profiles.length === 0
@@ -71,8 +72,8 @@ export function GapPanel({ profiles, onFill }: Props) {
             : missing.length === 0
               ? 'Tu colección cubre todos los climas, momentos y familias.'
               : `Te falta: ${missing.map((i) => i.label).join(', ')}.`}{' '}
-          Cubierto significa 2 o más perfumes. Clima, momento y familia son estimaciones calculadas a partir de los acordes,
-          no datos del fabricante.
+          «Cubierto» quiere decir 2 perfumes o más. Clima, momento y familia los estimamos a partir de los acordes; no son
+          datos del fabricante.
         </p>
       </header>
       {profiles.length > 0 && (

@@ -46,50 +46,31 @@
 }
 
 /*
- * Tokens semánticos. Contraste verificado (WCAG 2.2 AA) en claro y oscuro:
- * texto ≥ 4,5:1 sobre canvas/surface/sunken/accent-soft; bordes de controles (line-strong) ≥ 3:1.
- * "invert" es el bloque obsidiana (en modo oscuro, marfil).
+ * Tokens semánticos del tema oscuro tipo escaparate (único tema del sitio). Contraste verificado
+ * (WCAG 2.2 AA): texto ≥ 4,5:1 sobre canvas/surface/sunken/accent-soft/invert (mínimo real 6,2:1) y
+ * bordes de controles (line-strong) ≥ 3:1 (mínimo real 3,4:1). Si cambias un valor, vuelve a medir.
  */
 :root {
-  color-scheme: light;
-  --se-canvas: #f4ede1;
-  --se-surface: #fbf8f2;
-  --se-sunken: #ebe2d3;
-  --se-ink: #16120f;
-  --se-muted: #5c5046;
-  --se-accent: #9e3d18;
-  --se-on-accent: #fff8ee;
-  --se-accent-soft: #f1dcc6;
-  --se-line: #d8cbb7;
-  --se-line-strong: #8a7765;
-  --se-invert: #16120f;
-  --se-invert-ink: #f4ede1;
-  --se-invert-muted: #c2b4a2;
-  --se-invert-accent: #e39a5f;
-  --se-danger: #9f2318;
-  --se-ok: #2e6537;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --se-canvas: #110e0c;
-    --se-surface: #1c1815;
-    --se-sunken: #27211c;
-    --se-ink: #f1e9dc;
-    --se-muted: #b9ab99;
-    --se-accent: #e39a5f;
-    --se-on-accent: #16120f;
-    --se-accent-soft: #3d2819;
-    --se-line: #3a322b;
-    --se-line-strong: #85766a;
-    --se-invert: #f1e9dc;
-    --se-invert-ink: #16120f;
-    --se-invert-muted: #5c5046;
-    --se-invert-accent: #9e3d18;
-    --se-danger: #f29384;
-    --se-ok: #8fcb9c;
-  }
+  color-scheme: dark;
+  --se-canvas: #060608;
+  --se-surface: #0f0e12;
+  --se-sunken: #19171c;
+  --se-ink: #f3ece1;
+  --se-muted: #aa9f92;
+  --se-accent: #e3a263;
+  --se-on-accent: #060608;
+  --se-accent-soft: #2b1e14;
+  --se-line: #27242b;
+  --se-line-strong: #746a60;
+  --se-invert: #140f0b;
+  --se-invert-ink: #f3ece1;
+  --se-invert-muted: #b8ab9a;
+  --se-invert-accent: #eab071;
+  --se-danger: #f39b8d;
+  --se-ok: #95d1a2;
+  /* Decorativos (luz de estudio): no se usan para texto. */
+  --se-glow: rgb(227 162 99 / 0.35);
+  --se-copper: #c8743a;
 }
 
 @theme inline {
@@ -191,5 +172,32 @@
 }
 
 dialog::backdrop {
-  background: rgb(10 8 6 / 0.62);
+  background: rgb(2 2 3 / 0.78);
+}
+
+/* Fondo de página: penumbra con una luz cálida cenital, como un escaparate. */
+body {
+  background:
+    radial-gradient(60rem 36rem at 50% -8rem, rgb(200 116 58 / 0.16), transparent 70%),
+    var(--se-canvas);
+}
+
+/* Escenario del frasco: suelo oscuro y luz de estudio ámbar desde arriba. */
+.stage {
+  background:
+    radial-gradient(42rem 26rem at 50% 18%, rgb(227 162 99 / 0.14), transparent 70%),
+    radial-gradient(30rem 10rem at 50% 100%, rgb(200 116 58 / 0.12), transparent 70%),
+    linear-gradient(180deg, #0b0a0e 0%, #060608 70%);
+}
+
+/* Palabra monumental detrás del frasco (decorativa, aria-hidden). */
+.backdrop-word {
+  background: linear-gradient(180deg, rgb(243 236 225 / 0.16) 0%, rgb(227 162 99 / 0.07) 55%, transparent 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.metric-glow {
+  text-shadow: 0 0 32px rgb(227 162 99 / 0.28);
 }

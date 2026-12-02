@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
-import { LEGAL_DOCS, LEGAL_META, LEGAL_UPDATED, type LegalDocId } from '../lib/legal'
+import { legalDocs, legalUpdated } from '../config/siteConfig'
+import { LEGAL_DOCS, type LegalDocId } from '../lib/legal'
 import { LegalBody } from './LegalContent'
 import { iconButton, pillPrimary } from './ui'
 
@@ -33,7 +34,7 @@ export function LegalDialog({ doc, onClose }: Props) {
     titleRef.current?.focus({ preventScroll: true })
   }, [doc])
 
-  const current = doc ? LEGAL_META[doc] : null
+  const current = doc ? legalDocs[doc] : null
 
   return (
     <dialog
@@ -67,7 +68,7 @@ export function LegalDialog({ doc, onClose }: Props) {
                       id === doc ? 'bg-ink text-canvas' : 'border border-line-strong hover:border-ink'
                     }`}
                   >
-                    {LEGAL_META[id].short}
+                    {legalDocs[id].short}
                   </a>
                 </li>
               ))}
@@ -76,7 +77,7 @@ export function LegalDialog({ doc, onClose }: Props) {
 
           <div ref={bodyRef} className="flex flex-col gap-3 overflow-y-auto px-6 py-6 text-[0.95rem] leading-relaxed text-ink sm:px-8">
             <LegalBody doc={doc} />
-            <p className="mt-2 text-xs text-muted">Última actualización: {LEGAL_UPDATED}.</p>
+            <p className="mt-2 text-xs text-muted">Última actualización: {legalUpdated}.</p>
           </div>
 
           <footer className="flex justify-end border-t border-line px-6 py-4 sm:px-8">

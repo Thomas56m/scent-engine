@@ -1,13 +1,12 @@
 import { memo } from 'react'
-import { Gem, Moon, SunMedium } from 'lucide-react'
+import { Eye, Gem, Moon, SunMedium } from 'lucide-react'
+import { results, showcase } from '../config/siteConfig'
 import { SEASON_LABELS, type ContextProfile } from '../lib/context'
 import type { Recommendation } from '../lib/engine'
 import { count, percent } from '../lib/format'
 import { TIER_LABELS, TIERS, type Pyramid } from '../lib/pyramid'
 import { TierGlyph } from './Art'
 
-/** Umbral orientativo: el pipeline exige ≥ 30 votos; la mediana del dataset ronda 84. */
-const FEW_VOTES = 100
 const NOTES_PER_TIER = 4
 
 interface Props {
@@ -17,6 +16,9 @@ interface Props {
   pyramid: Pyramid
   ratingScale: number
   hasCollection: boolean
+  /** Este perfume es el que se ve ahora en el frasco 3D. */
+  shown: boolean
+  onShow: (id: string, returnTo: string) => void
 }
 
 function Score({ label, value, hint }: { label: string; value: number; hint: string }) {
@@ -40,16 +42,17 @@ function Score({ label, value, hint }: { label: string; value: number; hint: str
 }
 
 /** Ficha editorial de una recomendación. */
-export const RecommendationCard = memo(function RecommendationCard({ rec, rank, ctx, pyramid, ratingScale, hasCollection }: Props) {
+export const RecommendationCard = memo(function RecommendationCard({ rec, rank, ctx, pyramid, ratingScale, hasCollection, shown, onShow }: Props) {
   const p = rec.perfume
   const titleId = `rec-${p.id}`
   const details = [p.concentration, p.year].filter(Boolean).join(' · ')
   const novelty = rec.nearest ? 1 - rec.nearest.similarity : null
+  const buttonId = `show-${p.id}`
 
   return (
     <article
       aria-labelledby={titleId}
-      className="group animate-rise flex h-full flex-col gap-5 rounded-[1.75rem] border border-line bg-surface p-6 transition-[transform,border-color,box-shadow] duration-300 ease-out-soft motion-safe:hover:-translate-y-1 hover:border-line-strong hover:shadow-[0_18px_40px_-24px_rgb(22_18_15/0.45)] focus-within:border-line-strong"
+      className="group animate-rise flex h-full flex-col gap-5 rounded-[1.75rem] border border-line bg-surface p-6 transition-[transform,border-color,box-shadow] duration-300 ease-out-soft motion-safe:hover:-translate-y-1 hover:border-line-strong hover:shadow-[0_24px_60px_-30px_var(--se-glow)] focus-within:border-line-strong"
     >
       <header className="flex items-start justify-between gap-4">
         <span className="font-display-tight text-5xl text-accent tabular-nums" aria-hidden>
@@ -140,13 +143,25 @@ export const RecommendationCard = memo(function RecommendationCard({ rec, rank, 
               {t === 'day' ? 'Día' : 'Noche'}
             </li>
           ))}
-          {p.votes < FEW_VOTES && (
+          {p.votes < results.fewVotes && (
             <li className="flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-semibold">
               <Gem className="size-3" aria-hidden /> Poco conocido
             </li>
           )}
         </ul>
       )}
+
+      <button
+        id={buttonId}
+        type="button"
+        onClick={() => onShow(p.id, buttonId)}
+        aria-pressed={shown}
+        aria-label={`${showcase.viewInBottle}: ${p.name}, de ${p.brand}`}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line-strong px-4 text-sm font-semibold transition-colors hover:border-ink aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
+      >
+        <Eye className="size-4" aria-hidden />
+        {shown ? showcase.viewingInBottle : showcase.viewInBottle}
+      </button>
 
       {rec.nearest && (
         <p className="text-xs text-muted">

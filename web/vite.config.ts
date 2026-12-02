@@ -59,5 +59,8 @@ export default defineConfig({
   build: {
     // Sin source maps en producción: no se publica el código fuente original.
     sourcemap: false,
+    // El único bloque grande es el visor 3D (casi todo es `three`, ~145 kB gzip). Ya va aparte y se
+    // carga con React.lazy solo si hay WebGL y no se pidió reducir el movimiento.
+    chunkSizeWarningLimit: 600,
   },
 })

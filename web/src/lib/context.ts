@@ -119,6 +119,14 @@ export interface ContextProfile {
   times: readonly TimeId[]
   /** Etiquetas de los acordes principales, en orden de importancia. */
   accords: readonly string[]
+  /** Acordes con su clave de Parfumo y su peso relativo al primero (s ∈ (0, 1]). */
+  accordWeights: readonly AccordWeight[]
+}
+
+export interface AccordWeight {
+  key: string
+  label: string
+  s: number
 }
 
 export type ContextIndex = ReadonlyMap<string, ContextProfile>
@@ -186,6 +194,7 @@ function profileOf(p: Perfume, vocab: readonly string[]): ContextProfile {
     seasons: SEASONS.filter((id) => season[id] >= bestSeason - SEASON_MARGIN),
     times: TIMES.filter((id) => time[id] >= time[id === 'day' ? 'night' : 'day'] - TIME_MARGIN),
     accords: found.map(({ key }) => accordLabel(key)),
+    accordWeights: top === 0 ? [] : found.map(({ key, w }) => ({ key, label: accordLabel(key), s: w / top })),
   }
 }
 

@@ -1,24 +1,21 @@
-/**
- * Documentos legales y de transparencia. Cada uno tiene su propia ancla (#privacidad, …) para
- * enlazarlo directamente; App abre el modal correspondiente al cambiar el hash.
- */
+import { legalAliases, legalDocs } from '../config/siteConfig'
 
-export const LEGAL_DOCS = ['privacidad', 'terminos', 'cookies', 'reembolsos', 'advertencia-dermatologica', 'datos-y-atribucion'] as const
-export type LegalDocId = (typeof LEGAL_DOCS)[number]
+/** Anclas de los documentos legales (#privacidad, …). App abre el modal al cambiar el hash. */
+
+export type LegalDocId = keyof typeof legalDocs
+export const LEGAL_DOCS = Object.keys(legalDocs) as LegalDocId[]
+
+function isDoc(id: string): id is LegalDocId {
+  return Object.hasOwn(legalDocs, id)
+}
+
+function isAlias(id: string): id is keyof typeof legalAliases {
+  return Object.hasOwn(legalAliases, id)
+}
 
 export function legalDocFromHash(hash: string): LegalDocId | null {
   const id = hash.replace(/^#/, '')
-  return (LEGAL_DOCS as readonly string[]).includes(id) ? (id as LegalDocId) : null
-}
-
-export const LEGAL_UPDATED = 'diciembre de 2026'
-export const REPO_URL = 'https://github.com/Thomas56m/scent-engine'
-
-export const LEGAL_META: Record<LegalDocId, { title: string; short: string }> = {
-  privacidad: { title: 'Política de Privacidad', short: 'Privacidad' },
-  terminos: { title: 'Términos y Condiciones', short: 'Términos' },
-  cookies: { title: 'Política de Cookies y Analíticas', short: 'Cookies' },
-  reembolsos: { title: 'Política de Reembolsos y Aclaración Comercial', short: 'Reembolsos' },
-  'advertencia-dermatologica': { title: 'Advertencia Dermatológica', short: 'Salud y piel' },
-  'datos-y-atribucion': { title: 'Datos del Proyecto y Atribución', short: 'Datos y atribución' },
+  if (isDoc(id)) return id
+  if (isAlias(id)) return legalAliases[id]
+  return null
 }

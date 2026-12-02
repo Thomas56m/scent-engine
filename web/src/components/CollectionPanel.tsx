@@ -1,4 +1,5 @@
 import { useCallback, useId, useMemo, useRef, useState } from 'react'
+import { sections } from '../config/siteConfig'
 import { FileDown, FileUp, ShieldCheck, Trash2, X } from 'lucide-react'
 import { readBackup, type Backup } from '../lib/backup'
 import { count, perfumeLabel } from '../lib/format'
@@ -65,9 +66,9 @@ export function CollectionPanel({ perfumes, owned, ownedIds, limit, onToggle, on
     <section aria-labelledby="collection-title" className={`${panel} flex flex-col gap-6 p-6 sm:p-8`}>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="eyebrow text-accent">I. Tu armario</p>
+          <p className="eyebrow text-accent">{sections.collection.eyebrow}</p>
           <h2 id="collection-title" className="font-display-tight mt-2 text-4xl sm:text-5xl">
-            Mi colección
+            {sections.collection.title}
           </h2>
         </div>
         <p className="flex items-center gap-1.5 text-sm text-muted">
@@ -92,8 +93,8 @@ export function CollectionPanel({ perfumes, owned, ownedIds, limit, onToggle, on
 
       {owned.length === 0 ? (
         <p className="rounded-3xl border border-dashed border-line-strong px-5 py-4 text-sm text-muted">
-          Aún no has añadido perfumes. También puedes elegir un clima, momento o estilo en «Afinar la búsqueda» y recibir
-          sugerencias sin colección.
+          Todavía no has añadido perfumes. Si prefieres empezar sin colección, elige un clima, un momento o un estilo en
+          «Afinar la búsqueda».
         </p>
       ) : (
         <ul className="flex flex-wrap gap-2" aria-label={`Perfumes en tu colección (${owned.length})`}>

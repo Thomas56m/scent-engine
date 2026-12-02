@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import { sections } from '../config/siteConfig'
 import { Ban, Flower2, Leaf, Moon, Snowflake, Sun, SunMedium, X } from 'lucide-react'
 import {
   SEASON_LABELS,
@@ -74,14 +75,13 @@ export function FiltersPanel({ prefs, onChange, vocab, perfumes }: Props) {
     <section aria-labelledby="filters-title" className={`${panel} flex flex-col gap-8 p-6 sm:p-8`}>
       <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="eyebrow text-accent">III. Contexto</p>
+          <p className="eyebrow text-accent">{sections.filters.eyebrow}</p>
           <h2 id="filters-title" className="font-display-tight mt-2 text-4xl sm:text-5xl">
-            Afinar la búsqueda
+            {sections.filters.title}
           </h2>
         </div>
         <p className="max-w-md text-sm text-muted">
-          Clima, momento del día y estilo no vienen de la fuente: son estimaciones calculadas a partir de los acordes
-          principales de cada perfume.
+          {sections.filters.description}
         </p>
       </header>
 

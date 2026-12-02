@@ -3,13 +3,14 @@ import { Info } from 'lucide-react'
 import type { ContextIndex } from '../lib/context'
 import type { Recommendation } from '../lib/engine'
 import { count } from '../lib/format'
+import { results, sections } from '../config/siteConfig'
 import { pyramidOf } from '../lib/pyramid'
 import type { PerfumeDb } from '../lib/schema'
 import { Pagination } from './Pagination'
 import { RecommendationCard } from './RecommendationCard'
 import { scrollToElement } from './ui'
 
-export const PAGE_SIZE = 12
+const PAGE_SIZE = results.pageSize
 
 interface Props {
   items: readonly Recommendation[]
@@ -19,9 +20,11 @@ interface Props {
   hasContext: boolean
   /** Hay un recálculo en curso (los controles se aplican en diferido). */
   pending: boolean
+  shownId: string | null
+  onShow: (id: string, returnTo: string) => void
 }
 
-export function Recommendations({ items, contexts, db, hasCollection, hasContext, pending }: Props) {
+export function Recommendations({ items, contexts, db, hasCollection, hasContext, pending, shownId, onShow }: Props) {
   // La página vuelve a 1 cuando cambian los resultados (colección o filtros): se ajusta en render.
   const [paging, setPaging] = useState({ items, page: 1 })
   const page = paging.items === items ? paging.page : 1
@@ -47,11 +50,11 @@ export function Recommendations({ items, contexts, db, hasCollection, hasContext
 
   return (
     <section id="recomendados" ref={sectionRef} aria-labelledby="recs-title" aria-busy={pending} className="flex flex-col gap-8">
-      <header className="flex flex-col gap-4 border-b border-ink pb-6 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-4 border-b border-line-strong pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="eyebrow text-accent">IV. Selección</p>
+          <p className="eyebrow text-accent">{sections.recs.eyebrow}</p>
           <h2 id="recs-title" ref={headingRef} tabIndex={-1} className="font-display-tight mt-2 text-5xl outline-none sm:text-7xl">
-            Recomendados
+            {sections.recs.title}
           </h2>
         </div>
         <p className="text-sm text-muted tabular-nums" role="status" aria-live="polite">
@@ -65,9 +68,9 @@ export function Recommendations({ items, contexts, db, hasCollection, hasContext
         <p className="flex items-start gap-2">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            Sugerencias estadísticas y orientativas, sin relación comercial con las marcas. Antes de comprar, prueba una
-            muestra o decant en tu piel.{' '}
-            <a href="#advertencia-dermatologica" className="font-semibold underline underline-offset-4">
+            Son sugerencias estadísticas, solo orientativas, y ninguna marca paga por aparecer. Antes de comprar, prueba
+            una muestra o un decant en tu piel.{' '}
+            <a href="#dermatologia" className="font-semibold underline underline-offset-4">
               Leer la advertencia dermatológica
             </a>
           </span>
@@ -76,18 +79,20 @@ export function Recommendations({ items, contexts, db, hasCollection, hasContext
           <summary className="cursor-pointer font-semibold underline-offset-4 hover:underline">¿Cómo se calculan los puntajes?</summary>
           <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-muted">
             <li>
-              <strong className="text-ink">Similitud:</strong> coseno entre las notas y acordes del perfume y el perfil promedio
-              de tu colección.
+              <strong className="text-ink">Similitud:</strong> cuánto se parecen las notas y acordes del perfume al promedio de tu
+              colección (similitud de coseno).
             </li>
             <li>
-              <strong className="text-ink">Novedad:</strong> 1 menos la similitud con el perfume más parecido que ya tienes.
+              <strong className="text-ink">Novedad:</strong> qué tan distinto es del perfume más parecido que ya tienes (1 menos
+              esa similitud).
             </li>
             <li>
-              <strong className="text-ink">Encaje:</strong> afinidad estimada con el clima, momento o estilo elegidos.
+              <strong className="text-ink">Encaje:</strong> cuánto encaja, según nuestra estimación, con el clima, el momento o el
+              estilo que elegiste.
             </li>
             <li>
-              <strong className="text-ink">Calificación:</strong> media de la comunidad Parfumo en su escala original (0 a{' '}
-              {db.ratingScale}); no la verifica ni la modifica Scent Engine.
+              <strong className="text-ink">Calificación:</strong> la media que publica la comunidad Parfumo, en su escala original (0 a{' '}
+              {db.ratingScale}). Scent Engine no la verifica ni la cambia.
             </li>
           </ul>
         </details>
@@ -114,6 +119,8 @@ export function Recommendations({ items, contexts, db, hasCollection, hasContext
                   pyramid={pyramidOf(r.perfume, db)}
                   ratingScale={db.ratingScale}
                   hasCollection={hasCollection}
+                  shown={shownId === r.perfume.id}
+                  onShow={onShow}
                 />
               </li>
             ))}
