@@ -216,7 +216,7 @@ La implementación está en [`web/src/lib/engine.ts`](web/src/lib/engine.ts) y
 | Cabeceras HTTP estrictas | [`web/public/_headers`](web/public/_headers) aplica en Cloudflare Pages una CSP con `default-src 'none'` y sin `unsafe-inline` ni `unsafe-eval`, HSTS de 2 años, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` restrictiva y COOP/CORP `same-origin`. |
 | Validación con zod | El dataset, todo lo leído de `localStorage` y los respaldos `.json` importados pasan por esquemas `z.strictObject` con límites de tamaño, longitud, rango y coherencia de índices. Un dato inválido se descarta completo. |
 | Minimización de datos | El pipeline trabaja con una lista blanca de columnas. De las 18 columnas de origen descarta 8 (`description`, `reviews`, `source_url`, `perfumer`, metadatos del crawler) y limpia HTML y enlaces residuales en el resto. El JSON final no contiene ninguna URL externa. |
-| Cadena de suministro | Dataset fijado a un commit de Hugging Face con verificación SHA-256, `npm ci` con lockfile, workflow de CI con permisos de solo lectura y sin source maps en producción. |
+| Cadena de suministro | Dataset fijado a un commit de Hugging Face con verificación SHA-256, `npm ci` con lockfile, workflow de CI con permisos de solo lectura, despliegue con Wrangler en versión exacta (sin acciones de terceros) y token de Cloudflare limitado al entorno `production` de `main`, y sin source maps en producción. |
 
 ### Cumplimiento normativo
 
@@ -278,7 +278,17 @@ npm run preview      # sirve el build de producción
 | Comando de build | `npm run build` |
 | Directorio de salida | `dist` |
 
-El sitio de producción se publica por subida directa con Wrangler (proyecto `scent-engine`):
+El sitio de producción se publica por subida directa con Wrangler (proyecto `scent-engine`). Cada push
+a `main` lo despliega automáticamente el job `deploy` de
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml), solo si typecheck, lint y build pasan. Usa el
+entorno `production` de GitHub, restringido a `main`, con:
+
+| Nombre | Tipo | Valor |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | secreto del entorno | token con permiso *Account → Cloudflare Pages → Edit* |
+| `CLOUDFLARE_ACCOUNT_ID` | variable del entorno | ID de la cuenta de Cloudflare |
+
+Despliegue manual (por ejemplo, desde una rama):
 
 ```bash
 cd web
@@ -293,7 +303,7 @@ El archivo `_headers` se copia a `dist/` automáticamente.
 
 ```
 scent-engine/
-├── .github/workflows/ci.yml   # typecheck, lint y build en cada push/PR a main
+├── .github/workflows/ci.yml   # typecheck, lint y build en cada push/PR; deploy en push a main
 ├── LICENSE                    # MIT (código)
 ├── pipeline/
 │   ├── build_dataset.py       # ETL: Parquet -> vectores dispersos ponderados

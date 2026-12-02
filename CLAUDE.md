@@ -38,6 +38,9 @@ publica en Cloudflare Pages.
   CSP (`'unsafe-inline'`, `'unsafe-eval'`, dominios externos) sin una justificación explícita.
 - No generar scripts ni estilos inline en `index.html`; todo sale de `/assets`.
 - Nunca commitear `.env*`, credenciales ni `pipeline/raw_data/`.
+- El despliegue lo hace el job `deploy` de `.github/workflows/ci.yml` (push a `main`). El token de
+  Cloudflare solo existe como secreto del entorno `production` de GitHub; nunca en el repositorio ni en
+  logs. No usar acciones de terceros sin fijarlas a un SHA.
 
 ## Cumplimiento normativo (Colombia)
 
