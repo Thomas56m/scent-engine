@@ -1,22 +1,32 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { Plus, Search, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { Info, ShieldCheck, Sparkles } from 'lucide-react'
+import { CollectionPanel } from './components/CollectionPanel'
+import { FiltersPanel } from './components/FiltersPanel'
+import { GapPanel } from './components/GapPanel'
+import { LegalDialog } from './components/LegalDialog'
+import { Recommendations } from './components/Recommendations'
+import { backupFileName, createBackup, downloadBlob, type Backup } from './lib/backup'
+import { buildContextIndex, type ContextProfile } from './lib/context'
 import { loadDb, type DbState } from './lib/db'
-import { recommend } from './lib/engine'
+import { prepare, rank } from './lib/engine'
+import { DEFAULT_PREFERENCES, MAX_COLLECTION, type Preferences } from './lib/prefs'
 import type { Perfume } from './lib/schema'
-import { clearAllData, loadCollection, saveCollection } from './lib/storage'
-
-const MAX_QUERY_LENGTH = 80
-
-function label(p: Perfume): string {
-  const details = [p.concentration, p.year].filter(Boolean).join(', ')
-  return details ? `${p.name} (${details})` : p.name
-}
+import {
+  clearAllData,
+  loadCollection,
+  loadNoticeAck,
+  loadPreferences,
+  saveCollection,
+  saveNoticeAck,
+  savePreferences,
+} from './lib/storage'
 
 export default function App() {
   const [state, setState] = useState<DbState>({ status: 'loading' })
   const [collection, setCollection] = useState<string[]>(loadCollection)
-  const [query, setQuery] = useState('')
-  const deferredQuery = useDeferredValue(query)
+  const [prefs, setPrefs] = useState<Preferences>(loadPreferences)
+  const [noticeAck, setNoticeAck] = useState(loadNoticeAck)
+  const [legalOpen, setLegalOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -25,52 +35,113 @@ export default function App() {
   }, [])
 
   useEffect(() => saveCollection(collection), [collection])
+  useEffect(() => savePreferences(prefs), [prefs])
 
-  const perfumes = useMemo(() => (state.status === 'ready' ? state.db.perfumes : []), [state])
+  const db = state.status === 'ready' ? state.db : null
+  const perfumes = useMemo(() => db?.perfumes ?? [], [db])
+  const vocab = useMemo(() => db?.vocab ?? [], [db])
   const byId = useMemo(() => new Map(perfumes.map((p) => [p.id, p])), [perfumes])
-  const owned = collection.map((id) => byId.get(id)).filter((p): p is Perfume => !!p)
+  const termIndex = useMemo(() => new Map(vocab.map((t, i) => [t, i])), [vocab])
+  const contexts = useMemo(() => buildContextIndex(perfumes, vocab), [perfumes, vocab])
 
-  const results = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase()
-    if (q.length < 2) return []
-    return perfumes
-      .filter((p) => `${p.name} ${p.brand}`.toLowerCase().includes(q))
-      .slice(0, 8)
-  }, [perfumes, deferredQuery])
-
-  const recommendations = useMemo(
-    () => recommend(perfumes, new Set(collection)),
-    [perfumes, collection],
+  const ownedIds = useMemo(() => new Set(collection), [collection])
+  const owned = useMemo(
+    () => collection.map((id) => byId.get(id)).filter((p): p is Perfume => p !== undefined),
+    [collection, byId],
+  )
+  const ownedProfiles = useMemo(
+    () => owned.map((p) => contexts.get(p.id)).filter((c): c is ContextProfile => c !== undefined),
+    [owned, contexts],
   )
 
-  const add = (id: string) => {
-    setCollection((c) => (c.includes(id) ? c : [...c, id]))
-    setQuery('')
+  // Lo que depende solo de la colección se calcula una vez; los controles re-ordenan en diferido.
+  const prepared = useMemo(() => prepare(perfumes, ownedIds), [perfumes, ownedIds])
+  const deferredPrefs = useDeferredValue(prefs)
+  const recommendations = useMemo(() => {
+    const excluded = new Set(
+      deferredPrefs.blacklist.map((t) => termIndex.get(t)).filter((i): i is number => i !== undefined),
+    )
+    return rank(prepared, contexts, {
+      novelty: deferredPrefs.novelty,
+      hiddenGems: deferredPrefs.hiddenGems,
+      context: { season: deferredPrefs.season, time: deferredPrefs.time, style: deferredPrefs.style },
+      excluded,
+    })
+  }, [prepared, contexts, deferredPrefs, termIndex])
+
+  const hasContext = prefs.season !== null || prefs.time !== null || prefs.style !== null
+
+  const toggle = useCallback((id: string) => {
+    setCollection((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= MAX_COLLECTION ? c : [...c, id]))
+  }, [])
+
+  const updatePrefs = useCallback((patch: Partial<Preferences>) => setPrefs((p) => ({ ...p, ...patch })), [])
+
+  const exportBackup = () => downloadBlob(createBackup(collection, prefs), backupFileName())
+
+  const importBackup = (backup: Backup): string => {
+    const known = backup.collection.filter((id) => byId.has(id))
+    const merged = [...new Set([...collection, ...known])].slice(0, MAX_COLLECTION)
+    const added = merged.length - collection.length
+    const unknown = backup.collection.length - known.length
+    setCollection(merged)
+    if (backup.preferences) setPrefs(backup.preferences)
+    return [
+      `Respaldo importado: ${added} perfume${added === 1 ? '' : 's'} nuevo${added === 1 ? '' : 's'}.`,
+      unknown > 0 ? `${unknown} no existen en el catálogo actual y se ignoraron.` : '',
+      backup.preferences ? 'Filtros y preferencias restaurados.' : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
   }
-  const remove = (id: string) => setCollection((c) => c.filter((x) => x !== id))
+
   const wipe = () => {
     clearAllData()
     setCollection([])
+    setPrefs(DEFAULT_PREFERENCES)
+    setNoticeAck(false)
+  }
+
+  const acknowledge = () => {
+    saveNoticeAck()
+    setNoticeAck(true)
   }
 
   return (
     <div className="min-h-dvh bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
-      <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-10">
+      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:py-10">
         <header className="flex flex-col gap-2">
           <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight">
             <Sparkles className="size-7 text-amber-600" aria-hidden />
             Scent Engine
           </h1>
           <p className="text-stone-600 dark:text-stone-400">
-            Recomendaciones de perfumes según tu colección, calculadas en tu navegador.
+            Recomendaciones de perfumes según tu colección y el contexto, calculadas en tu navegador.
           </p>
         </header>
+
+        {!noticeAck && (
+          <div role="note" className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+            <Info className="size-5 shrink-0" aria-hidden />
+            <p className="flex-1">
+              Herramienta estadística independiente, sin afiliación con marcas. Tus datos se quedan en este dispositivo. Prueba
+              siempre un decant en tu piel antes de comprar: los perfumes pueden causar alergias.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setLegalOpen(true)} className="rounded-lg border border-amber-400 px-3 py-1.5 hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900">
+                Leer avisos
+              </button>
+              <button type="button" onClick={acknowledge} className="rounded-lg bg-amber-600 px-3 py-1.5 font-medium text-white hover:bg-amber-700">
+                Entendido
+              </button>
+            </div>
+          </div>
+        )}
 
         {state.status === 'loading' && <p className="text-stone-500">Cargando base de datos…</p>}
         {state.status === 'missing' && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-            No se encontró <code>data/perfumes_db.json</code>. Ejecuta el pipeline de{' '}
-            <code>/pipeline</code> para generarlo.
+            No se encontró <code>data/perfumes_db.json</code>. Ejecuta el pipeline de <code>/pipeline</code> para generarlo.
           </p>
         )}
         {state.status === 'invalid' && (
@@ -79,88 +150,31 @@ export default function App() {
           </p>
         )}
 
-        {state.status === 'ready' && (
-          <>
-            <section className="flex flex-col gap-3">
-              <label htmlFor="search" className="font-medium">
-                Añade perfumes que ya tienes
-              </label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-stone-400" aria-hidden />
-                <input
-                  id="search"
-                  type="search"
-                  autoComplete="off"
-                  maxLength={MAX_QUERY_LENGTH}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value.slice(0, MAX_QUERY_LENGTH))}
-                  placeholder={`Busca entre ${perfumes.length.toLocaleString('es-CO')} perfumes`}
-                  className="w-full rounded-lg border border-stone-300 bg-white py-2 pr-3 pl-9 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-600/30 dark:border-stone-700 dark:bg-stone-900"
-                />
-              </div>
-              {results.length > 0 && (
-                <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900">
-                  {results.map((p) => (
-                    <li key={p.id}>
-                      <button
-                        type="button"
-                        onClick={() => add(p.id)}
-                        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
-                      >
-                        <span>
-                          {label(p)} <span className="text-stone-500">· {p.brand}</span>
-                        </span>
-                        <Plus className="size-4 shrink-0 text-amber-600" aria-label="Añadir" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold">Tu colección ({owned.length})</h2>
-                {owned.length > 0 && (
-                  <button type="button" onClick={wipe} className="flex items-center gap-1 text-sm text-stone-500 hover:text-red-600">
-                    <Trash2 className="size-4" aria-hidden /> Borrar mis datos
-                  </button>
-                )}
-              </div>
-              {owned.length === 0 ? (
-                <p className="text-sm text-stone-500">Aún no has añadido perfumes.</p>
-              ) : (
-                <ul className="flex flex-wrap gap-2">
-                  {owned.map((p) => (
-                    <li key={p.id} className="flex items-center gap-1 rounded-full bg-stone-200 py-1 pr-1 pl-3 text-sm dark:bg-stone-800">
-                      {p.name}
-                      <button type="button" onClick={() => remove(p.id)} className="rounded-full p-1 hover:bg-stone-300 dark:hover:bg-stone-700" aria-label={`Quitar ${p.name}`}>
-                        <X className="size-3" aria-hidden />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {recommendations.length > 0 && (
-              <section className="flex flex-col gap-3">
-                <h2 className="text-lg font-semibold">Recomendados para ti</h2>
-                <ol className="flex flex-col gap-2">
-                  {recommendations.map(({ perfume, similarity }) => (
-                    <li key={perfume.id} className="flex items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2 dark:border-stone-800 dark:bg-stone-900">
-                      <span>
-                        {label(perfume)} <span className="text-stone-500">· {perfume.brand}</span>
-                      </span>
-                      <span className="shrink-0 text-sm text-stone-500 tabular-nums">
-                        {Math.round(similarity * 100)}% afinidad
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            )}
-          </>
+        {db && (
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+            <div className="flex flex-col gap-6">
+              <CollectionPanel
+                perfumes={perfumes}
+                owned={owned}
+                ownedIds={ownedIds}
+                limit={MAX_COLLECTION}
+                onToggle={toggle}
+                onExport={exportBackup}
+                onImport={importBackup}
+                onWipe={wipe}
+              />
+              <GapPanel profiles={ownedProfiles} onFill={updatePrefs} />
+              <FiltersPanel prefs={prefs} onChange={updatePrefs} vocab={vocab} perfumes={perfumes} />
+            </div>
+            <Recommendations
+              items={recommendations}
+              contexts={contexts}
+              ratingScale={db.ratingScale}
+              hasCollection={owned.length > 0}
+              hasContext={hasContext}
+              onOpenLegal={() => setLegalOpen(true)}
+            />
+          </div>
         )}
 
         <footer className="flex flex-col gap-2 border-t border-stone-200 pt-6 text-xs text-stone-500 dark:border-stone-800">
@@ -169,8 +183,11 @@ export default function App() {
             Tu colección se guarda solo en este navegador (localStorage). No usamos servidores, cookies ni analítica.
           </p>
           <p>
-            Las recomendaciones son orientativas y no constituyen publicidad ni tienen relación comercial con las marcas
-            mencionadas.
+            Herramienta estadística independiente: las recomendaciones son orientativas y no tienen relación comercial con
+            las marcas mencionadas.{' '}
+            <button type="button" onClick={() => setLegalOpen(true)} className="underline">
+              Avisos legales, salud y privacidad
+            </button>
           </p>
           <p>
             Datos de la comunidad de{' '}
@@ -189,6 +206,7 @@ export default function App() {
           </p>
         </footer>
       </main>
+      <LegalDialog open={legalOpen} onClose={() => setLegalOpen(false)} />
     </div>
   )
 }

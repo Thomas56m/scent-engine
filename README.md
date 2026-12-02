@@ -106,31 +106,45 @@ $$
 \operatorname{sim}(p) = \cos(\mathbf{u}, \mathbf{v}_p)
 $$
 
-### 3. Amortiguación logarítmica de la popularidad
+### 3. Amortiguación logarítmica de la popularidad (clásicos ↔ joyas ocultas)
 
-La popularidad entra en escala logarítmica, normalizada a $[0, 1]$, y actúa como penalización suave:
+La popularidad entra en escala logarítmica, normalizada a $[0, 1]$. El control deslizante
+*Clásicos ↔ Joyas ocultas* ($h \in [0, 1]$, con 0,5 neutro) decide hacia dónde empuja:
 
 $$
 \pi_p = \frac{\ln(1 + n_p)}{\ln(1 + n_{\max})},
 \qquad
-\operatorname{score}(p) = \frac{\operatorname{sim}(p)}{1 + \gamma\,\pi_p},
-\quad \gamma = 0.35
+\operatorname{score}(p) = \operatorname{rel}(p)\cdot e^{\kappa\,(1 - 2h)\,\pi_p},
+\quad \kappa = 1.5
 $$
 
 Con votos en escala lineal, el perfume más votado del dataset (2 732 votos) pesaría 91 veces más que
-uno con 30. En escala logarítmica el divisor queda en 1,35 frente a 1,15: los superventas pierden su
-ventaja automática pero la afinidad sigue mandando. Con una colección de prueba (Invictus y 1 Million
-de Paco Rabanne), el promedio de votos de las diez recomendaciones baja de 121 con $\gamma = 0$ a 78
-con $\gamma = 0.35$. El pipeline exige además un mínimo de 30 votos para que las notas de cada
-perfume tengan un respaldo razonable.
+uno con 30. En escala logarítmica la diferencia máxima entre ambos extremos del control es de
+$e^{1.5 \cdot 0.57} \approx 2.4$ veces, así que la afinidad sigue mandando. Con una colección de
+prueba (Black Opium, Shalimar y La Vie est Belle), el promedio de votos de las diez recomendaciones
+pasa de 1 209 con $h = 0$ a 40 con $h = 1$. El valor por defecto ($h = 0.6$) equivale a la
+penalización suave de la versión anterior. El pipeline exige además un mínimo de 30 votos.
 
-### 4. Filtro anti-redundancia por similitud de coseno
+### 4. Nivel de Novedad: filtro anti-redundancia por similitud de coseno
 
-Un candidato se descarta si es casi un duplicado de algo que ya tienes:
+Un candidato se descarta si es casi un duplicado de algo que ya tienes, y se penaliza de forma suave
+si se acerca al umbral. Ambas cosas dependen del control *Nivel de Novedad* $\nu \in [0, 1]$:
 
 $$
-\max_{c \in C} \cos(\mathbf{v}_p, \mathbf{v}_c) \ge \tau, \qquad \tau = 0.85
+m_p = \max_{c \in C} \cos(\mathbf{v}_p, \mathbf{v}_c),
+\qquad
+\tau(\nu) = 0.97 - 0.37\,\nu,
+\qquad
+m_p \ge \tau \Rightarrow \text{descartado}
 $$
+
+$$
+\operatorname{rel}(p) \leftarrow \operatorname{rel}(p)\,\big(1 - 0.5\,\nu\cdot\operatorname{smoothstep}(\tau - 0.3,\ \tau,\ m_p)\big)
+$$
+
+Con novedad 0 solo se eliminan los clones casi exactos ($\tau = 0.97$); con novedad 1 se descarta
+todo lo que se parezca más de un 60 % a cualquier perfume tuyo. Cada recomendación muestra cuál es
+su perfume más cercano en tu colección y con qué similitud.
 
 Entre los candidatos restantes, la lista final se arma con *Maximal Marginal Relevance* para que las
 recomendaciones tampoco se parezcan entre sí:
@@ -140,17 +154,67 @@ p^{*} = \arg\max_{p \notin S} \Big[\lambda\,\operatorname{score}(p) - (1 - \lamb
 \qquad \lambda = 0.75
 $$
 
-La implementación está en [`web/src/lib/engine.ts`](web/src/lib/engine.ts) y el ETL en
+### 5. Filtros contextuales: clima, momento del día y estilo
+
+El dataset no trae estación ni momento de uso, así que se **estiman** a partir de los cinco acordes
+principales de cada perfume con una tabla de afinidades por acorde
+([`web/src/lib/context.ts`](web/src/lib/context.ts)). Por ejemplo, *cítrico* y *acuático* puntúan
+alto en verano y de día; *oriental*, *gourmand* y *resinoso*, en invierno y de noche. Con
+$s_a$ = peso del acorde relativo al primero:
+
+$$
+\operatorname{fit}_d(p) = \frac{\sum_a s_a\,\operatorname{afinidad}_d(a)}{\sum_a s_a}
+$$
+
+Un perfume encaja en una estación si su afinidad queda a menos de 0,08 de su mejor estación, y en un
+momento del día si no queda más de 0,05 por debajo del otro. Estación y momento funcionan como filtros
+reales (lo que no encaja se excluye) y, junto con el estilo (*fresco/limpio*, *dulce/juvenil*,
+*amaderado/maduro*, *magnético/nocturno*, *floral/romántico*), aportan al puntaje:
+
+$$
+\operatorname{rel}(p) = 0.6\,\operatorname{sim}(p) + 0.4\,\overline{\operatorname{fit}}(p)
+$$
+
+Sin colección, la relevancia es solo el encaje de contexto, así que la app también sirve para
+explorar desde cero. La **lista negra** excluye cualquier perfume que contenga una de las notas o
+acordes elegidos. En la interfaz, todo esto se presenta como estimación, no como dato del fabricante.
+
+### 6. Detector de vacíos del armario olfativo
+
+Con las mismas estimaciones, el panel cuenta cuántos perfumes de tu colección cubren cada clima, cada
+momento del día y cada familia de acordes (una familia está presente si uno de sus acordes figura entre
+los tres primeros del perfume). Cada fila queda como *Vacío* (0), *Escaso* (1) o *Cubierto* (2 o más),
+y el botón *Buscar* aplica el filtro que rellena ese hueco.
+
+La implementación está en [`web/src/lib/engine.ts`](web/src/lib/engine.ts) y
+[`web/src/lib/context.ts`](web/src/lib/context.ts), y el ETL en
 [`pipeline/build_dataset.py`](pipeline/build_dataset.py).
+
+## Funciones de la app
+
+- **Mi colección, 100 % local.** Buscador con autocompletado accesible (teclado, sin tildes,
+  ordenado por coincidencia y popularidad) para añadir o quitar perfumes. Se guarda en `localStorage`.
+- **Respaldo `.json`.** Exporta tu colección y tus filtros a un archivo en tu dispositivo e impórtalo
+  en otro navegador. Al importar, el archivo se valida con un esquema `z.strictObject` estricto
+  (límite de 64 KB, IDs con formato fijo, sin duplicados ni campos desconocidos) y, si algo falla, se
+  rechaza completo.
+- **Filtros contextuales**, **Nivel de Novedad**, **Clásicos ↔ Joyas ocultas** y **lista negra**
+  (ver arriba). Las preferencias también se guardan en local.
+- **PWA instalable y offline.** Manifiesto, iconos (incluido uno *maskable*) y un service worker que
+  el build genera con la lista exacta de archivos y una versión derivada de su contenido. Solo guarda
+  en caché archivos públicos del propio origen, nunca datos del usuario.
+- **Avisos legales visibles.** Un aviso inicial y un modal accesible desde el pie y desde las
+  recomendaciones con independencia de marcas, advertencia dermatológica (probar decants en la piel
+  antes de comprar), privacidad local y atribución CC BY-NC-SA 4.0.
 
 ## Seguridad y privacidad por diseño
 
 | Medida | Cómo se aplica |
 | --- | --- |
 | Zero-Backend | Sitio 100 % estático. No hay servidor, base de datos remota, API, analítica ni cookies. No existe un lugar donde puedan filtrarse datos de usuarios porque nunca salen del dispositivo. |
-| Almacenamiento local | La colección vive en `localStorage` bajo claves versionadas. El botón "Borrar mis datos" elimina todo lo que la app guardó. |
+| Almacenamiento local | La colección y las preferencias viven en `localStorage` bajo claves versionadas. El botón "Borrar mis datos" elimina todo lo que la app guardó. El service worker solo guarda en caché archivos públicos. |
 | Cabeceras HTTP estrictas | [`web/public/_headers`](web/public/_headers) aplica en Cloudflare Pages una CSP con `default-src 'none'` y sin `unsafe-inline` ni `unsafe-eval`, HSTS de 2 años, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` restrictiva y COOP/CORP `same-origin`. |
-| Validación con zod | El dataset y todo lo leído de `localStorage` pasan por esquemas `z.strictObject` con límites de longitud, rango y coherencia de índices. Un dato inválido se descarta completo. |
+| Validación con zod | El dataset, todo lo leído de `localStorage` y los respaldos `.json` importados pasan por esquemas `z.strictObject` con límites de tamaño, longitud, rango y coherencia de índices. Un dato inválido se descarta completo. |
 | Minimización de datos | El pipeline trabaja con una lista blanca de columnas. De las 18 columnas de origen descarta 8 (`description`, `reviews`, `source_url`, `perfumer`, metadatos del crawler) y limpia HTML y enlaces residuales en el resto. El JSON final no contiene ninguna URL externa. |
 | Cadena de suministro | Dataset fijado a un commit de Hugging Face con verificación SHA-256, `npm ci` con lockfile, workflow de CI con permisos de solo lectura y sin source maps en producción. |
 
@@ -230,11 +294,19 @@ scent-engine/
 └── web/
     ├── public/
     │   ├── _headers           # CSP, HSTS y demás cabeceras
+    │   ├── manifest.webmanifest
+    │   ├── icons/             # iconos PWA (generados por scripts/generate-icons.mjs)
     │   └── data/              # perfumes_db.json
+    ├── pwa/sw.template.js     # service worker; vite.config.ts le inyecta versión y precache
+    ├── scripts/generate-icons.mjs
     └── src/
-        ├── lib/engine.ts      # coseno, penalización de popularidad, MMR
+        ├── components/        # colección, filtros, vacíos, recomendaciones, avisos legales
+        ├── lib/engine.ts      # coseno, novedad, popularidad, contexto, MMR
+        ├── lib/context.ts     # clima, momento, estilo y familias estimados; detector de vacíos
         ├── lib/schema.ts      # esquema zod del formato v2 e hidratación
+        ├── lib/prefs.ts       # esquemas zod de colección y preferencias
         ├── lib/storage.ts     # localStorage validado
+        ├── lib/backup.ts      # exportar/importar respaldo .json validado
         └── App.tsx
 ```
 

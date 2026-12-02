@@ -17,7 +17,9 @@ publica en Cloudflare Pages.
 
 - La única persistencia permitida es `localStorage`, con claves bajo el prefijo `scent-engine:` y
   versionadas (por ejemplo `scent-engine:collection:v1`).
-- No usar `sessionStorage`, IndexedDB, cookies ni Cache API para datos del usuario.
+- No usar `sessionStorage`, IndexedDB, cookies ni Cache API para datos del usuario. El service worker
+  (`web/pwa/sw.template.js`) usa Cache API solo para archivos públicos del propio origen (app y
+  catálogo); nunca debe guardar ni interceptar datos del usuario ni peticiones a otros orígenes.
 - Todo acceso va en `try/catch` (modo privado, cuota llena) y la app debe seguir funcionando sin él.
 - Toda lectura/escritura pasa por `web/src/lib/storage.ts`.
 
@@ -67,8 +69,10 @@ publica en Cloudflare Pages.
 - Tuplas `[id, nombre, marca, concentración, año, rating, votos, índices, pesos]`, con marcas y
   concentraciones en diccionarios y pesos enteros (peso × 100). Debe pesar menos de 2,5 MB: el
   pipeline aborta si se supera.
-- `web/src/lib/schema.ts` valida el formato y lo hidrata (normalización L2 y popularidad). Cualquier
-  cambio de formato exige subir `version`, actualizar el esquema zod y un commit con `!`.
+- `web/src/lib/schema.ts` valida el formato y lo hidrata (normalización L2 y popularidad).
+  `web/src/lib/context.ts` estima clima, momento y estilo a partir de los acordes: en la interfaz se
+  presentan siempre como estimación (Ley 1480).
+- Cualquier cambio de formato exige subir `version`, actualizar el esquema zod y un commit con `!`.
 
 ## Comandos
 

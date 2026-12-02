@@ -1,45 +1,71 @@
 import { z } from 'zod'
+import { CollectionSchema, DEFAULT_PREFERENCES, PreferencesSchema, type Preferences } from './prefs'
 
 /**
  * Persistencia local. La colección del usuario vive solo en su navegador:
  * no hay backend, cookies ni analítica. Todo lo que se lee se valida con zod.
  */
 
-const COLLECTION_KEY = 'scent-engine:collection:v1'
-const MAX_ITEMS = 500
+const PREFIX = 'scent-engine:'
+const COLLECTION_KEY = `${PREFIX}collection:v1`
+const PREFERENCES_KEY = `${PREFIX}preferences:v1`
+const NOTICE_KEY = `${PREFIX}notice-ack:v1`
 
-const CollectionSchema = z.array(z.string().min(1).max(200)).max(MAX_ITEMS)
-
-export function loadCollection(): string[] {
+function read<T>(key: string, schema: z.ZodType<T>): T | null {
   try {
-    const raw = window.localStorage.getItem(COLLECTION_KEY)
-    if (raw === null) return []
-    const parsed = CollectionSchema.safeParse(JSON.parse(raw))
-    if (!parsed.success) {
-      window.localStorage.removeItem(COLLECTION_KEY)
-      return []
-    }
-    return [...new Set(parsed.data)]
+    const raw = window.localStorage.getItem(key)
+    if (raw === null) return null
+    const parsed = schema.safeParse(JSON.parse(raw))
+    if (parsed.success) return parsed.data
+    window.localStorage.removeItem(key)
   } catch {
-    return []
+    // JSON corrupto, modo privado o almacenamiento bloqueado: se ignora.
   }
+  return null
 }
 
-export function saveCollection(ids: readonly string[]): void {
-  const parsed = CollectionSchema.safeParse([...new Set(ids)])
+function write<T>(key: string, schema: z.ZodType<T>, value: T): void {
+  const parsed = schema.safeParse(value)
   if (!parsed.success) return
   try {
-    window.localStorage.setItem(COLLECTION_KEY, JSON.stringify(parsed.data))
+    window.localStorage.setItem(key, JSON.stringify(parsed.data))
   } catch {
     // Modo privado o almacenamiento lleno: la app sigue funcionando en memoria.
   }
+}
+
+export function loadCollection(): string[] {
+  return read(COLLECTION_KEY, CollectionSchema) ?? []
+}
+
+export function saveCollection(ids: readonly string[]): void {
+  write(COLLECTION_KEY, CollectionSchema, [...new Set(ids)])
+}
+
+export function loadPreferences(): Preferences {
+  return read(PREFERENCES_KEY, PreferencesSchema) ?? DEFAULT_PREFERENCES
+}
+
+export function savePreferences(prefs: Preferences): void {
+  write(PREFERENCES_KEY, PreferencesSchema, prefs)
+}
+
+const NoticeSchema = z.literal(1)
+
+/** Si el usuario ya leyó el aviso inicial. Sin almacenamiento, el aviso se vuelve a mostrar. */
+export function loadNoticeAck(): boolean {
+  return read(NOTICE_KEY, NoticeSchema) === 1
+}
+
+export function saveNoticeAck(): void {
+  write(NOTICE_KEY, NoticeSchema, 1)
 }
 
 /** Derecho de supresión (Ley 1581 de 2012): borra todo lo guardado por la app. */
 export function clearAllData(): void {
   try {
     for (const key of Object.keys(window.localStorage)) {
-      if (key.startsWith('scent-engine:')) window.localStorage.removeItem(key)
+      if (key.startsWith(PREFIX)) window.localStorage.removeItem(key)
     }
   } catch {
     // Sin acceso al almacenamiento no hay nada que borrar.
