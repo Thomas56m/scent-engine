@@ -201,21 +201,47 @@ La implementación está en [`web/src/lib/engine.ts`](web/src/lib/engine.ts) y
 [`web/src/lib/context.ts`](web/src/lib/context.ts), y el ETL en
 [`pipeline/build_dataset.py`](pipeline/build_dataset.py).
 
-## Diseño editorial
+## Diseño: escaparate oscuro con frasco 3D
 
-La interfaz toma el lenguaje de los catálogos de perfumería de autor: tipografía grande, mucho aire,
-bloques de color sólidos y una jerarquía que se lee como una revista. No usa fotos ni imágenes de
-marcas; todo lo visual son composiciones tipográficas y gráficos SVG generados en código
-([`web/src/components/Art.tsx`](web/src/components/Art.tsx)), así que no hay riesgos de derechos de autor.
+La interfaz imita una vitrina de perfumería de noche: fondo casi negro (`#060608`), luz ámbar y cobre
+que cae desde arriba, titulares monumentales y un frasco que gira en el centro. No usa fotos ni
+imágenes de marcas. El frasco, su ilustración de respaldo y los demás gráficos se generan en código,
+así que no hay riesgos de derechos de autor ni recursos externos.
 
 | Elemento | Decisión |
 | --- | --- |
-| Tipografía | [Fraunces](https://github.com/undercasetype/Fraunces) (variable, con eje óptico) para titulares monumentales y la itálica de acento; [Instrument Sans](https://github.com/Instrument/instrument-sans) para el texto. Ambas con licencia SIL OFL 1.1, autoalojadas con `@fontsource-variable` y limitadas a los subconjuntos latin y latin-ext. |
-| Paleta | Marfil cálido (`#f4ede1`), terracota (`#9e3d18`) y negro obsidiana (`#16120f`), con un ámbar (`#e39a5f`) para el modo oscuro. Los colores viven como tokens semánticos (`canvas`, `surface`, `ink`, `muted`, `accent`, `invert`…) en [`web/src/index.css`](web/src/index.css) y cambian solos con `prefers-color-scheme`. |
-| Estructura | Barra superior mínima con la marca centrada; hero compacto con la pirámide olfativa en SVG y tres cifras (fragancias, marcas y «0 datos tuyos enviados»); *Mi colección* junto al *Detector de vacíos* (bloque obsidiana); filtros en una banda de tres columnas; grilla de recomendaciones; pie obsidiana con la navegación legal. Las secciones van numeradas (I–IV) como en un catálogo. |
-| Botones | Píldoras: sólido terracota para la acción principal y contorno para las secundarias. |
-| Tarjetas | Puesto, marca, nombre, concentración y año; los tres acordes principales; la pirámide (salida, corazón y fondo, hasta cuatro notas por capa); barras de *Similitud*, *Novedad* y *Encaje*; calificación de la comunidad Parfumo en su escala original (0–10) con el número de votos; uso estimado (clima y momento) y el perfume más parecido de tu colección. |
-| Movimiento | Entradas suaves de tarjetas y paneles, elevación al pasar el cursor y barras animadas. Con `prefers-reduced-motion` todo se desactiva y el desplazamiento deja de ser suave. |
+| Tipografía | [Fraunces](https://github.com/undercasetype/Fraunces) (variable, con eje óptico) para titulares y la itálica de acento; [Instrument Sans](https://github.com/Instrument/instrument-sans) para el texto. Ambas con licencia SIL OFL 1.1, autoalojadas con `@fontsource-variable` y limitadas a los subconjuntos latin y latin-ext. |
+| Paleta | Un solo tema oscuro: fondo `#060608`, superficies `#0f0e12` y `#19171c`, texto marfil `#f3ece1` y acento ámbar `#e3a263`. Los colores viven como tokens semánticos (`canvas`, `surface`, `ink`, `muted`, `accent`, `invert`…) en [`web/src/index.css`](web/src/index.css). |
+| Hero | Título, el frasco 3D sobre la palabra «Esencia» en tipografía gigante y tres cifras: fragancias vectorizadas (11.205), el tiempo que tardó tu equipo en calcular las recomendaciones (o `~13 ms` de referencia antes de calcular) y `0` rastreadores. |
+| Frasco 3D | Ver abajo. |
+| Comparador | Tabla técnica de tres columnas: *Tu perfil actual* (promedio de tu colección), *Mejor coincidencia* y *Joya oculta* (la primera recomendación con menos de 100 votos). Compara acordes con barras luminosas, similitud, novedad, calificación de la comunidad y la pirámide (salida, corazón y fondo). |
+| Estructura | Barra superior mínima con la marca centrada; hero; *Mi colección* junto al *Detector de vacíos*; filtros; comparador; recomendaciones paginadas; pie con la navegación legal. Las secciones van numeradas (I–V) como en un catálogo. |
+| Tarjetas | Puesto, marca, nombre, concentración y año; acordes principales; pirámide; barras de *Similitud*, *Novedad* y *Encaje*; calificación de la comunidad Parfumo (0–10) con los votos; uso estimado y un botón «Ver en el frasco». |
+| Movimiento | Entradas suaves, brillo cobre al pasar el cursor y barras animadas. Con `prefers-reduced-motion` todo se desactiva, el desplazamiento deja de ser suave y el frasco 3D se cambia por la ilustración. |
+
+### Frasco 3D
+
+[`web/src/components/three/`](web/src/components/three/) dibuja el frasco con
+[three.js](https://threejs.org/) sin cargar modelos `.glb`, texturas ni HDRI: todo es geometría y
+texturas generadas en el navegador, así que la CSP no cambia.
+
+- Cristal tallado con `MeshPhysicalMaterial` (transmisión, índice de refracción 1,52 y *clearcoat*),
+  atomizador de metal cepillado con anisotropía, líquido interior, halo y partículas que flotan.
+- Un entorno de estudio procedural (`PMREMGenerator`) da los reflejos, sin archivos externos.
+- El color del líquido, el halo y las partículas sale de
+  [`web/src/config/olfactoryPalette.ts`](web/src/config/olfactoryPalette.ts) y cambia con transición
+  suave según lo que elijas: un perfume («Ver en el frasco»), tu perfil o los filtros de clima, momento
+  y estilo. Hay cinco atmósferas: ámbar dorado, cítrico luminoso, madera ahumada, azul marino fresco y
+  floral aterciopelado. El color es una representación de los acordes, no el color real del producto.
+- Se gira arrastrando con el ratón o el dedo, o con dos botones accesibles por teclado.
+- Se carga aparte con `React.lazy` y `Suspense` (unos 145 kB comprimidos) y solo si el navegador
+  tiene WebGL 2 y no pide movimiento reducido. Si no, se muestra una ilustración SVG con los mismos
+  colores, sin descargar three.js.
+- Al desmontarse libera geometrías, materiales, texturas y el contexto WebGL, y se pausa cuando sale
+  de la vista o la pestaña queda en segundo plano.
+
+Los textos editables viven en [`web/src/config/siteConfig.ts`](web/src/config/siteConfig.ts) y la
+paleta olfativa en `olfactoryPalette.ts`.
 
 La calificación se rotula como «Comunidad Parfumo · N votos» y no como «verificada»: es la media que
 publica la fuente y Scent Engine no la comprueba.
@@ -245,6 +271,9 @@ Nada de *scroll* infinito. Las recomendaciones (hasta 120) se reparten en págin
   formato fijo, sin duplicados ni campos desconocidos) y, si algo falla, se rechaza completo. El
   respaldo exportado guarda solo la fecha, sin la hora.
 - **Recomendaciones paginadas.** Hasta 120 resultados en páginas de 12 (ver *Paginación*).
+- **Frasco 3D y comparador.** Cualquier recomendación, tu perfil o tus filtros se pueden ver en el
+  frasco, que cambia de color según los acordes, y la tabla compara tu perfil con la mejor
+  coincidencia y con una joya oculta.
 - **Filtros contextuales**, **Nivel de Novedad**, **Clásicos ↔ Joyas ocultas** y **lista negra**
   (ver arriba). Las preferencias también se guardan en local.
 - **PWA instalable y offline.** Manifiesto, iconos (incluido uno *maskable*) y un service worker que
@@ -264,8 +293,11 @@ puede enlazar directamente y el botón *Atrás* del navegador lo cierra. Los tex
 | Términos y Condiciones | `#terminos` | Naturaleza de la herramienta, carácter orientativo (Ley 1480 de 2011), uso no comercial, ausencia de garantías y ley colombiana aplicable. |
 | Política de Cookies y Analíticas | `#cookies` | El sitio no crea cookies ni usa analíticas propias o de terceros, y la CSP bloquearía cualquier script externo; por eso no hay banner. |
 | Política de Reembolsos y Aclaración Comercial | `#reembolsos` | Herramienta gratuita: no vende perfumes, no procesa pagos, no tiene afiliados ni relación con las marcas. Las compras se gestionan con el vendedor. |
-| Advertencia Dermatológica | `#advertencia-dermatologica` | Riesgo de irritación y alergias, prueba en piel o con decants de 24 a 48 horas antes de comprar (Ley 1480 de 2011). |
-| Datos del Proyecto y Atribución | `#datos-y-atribucion` | Fuente, cambios realizados sobre los datos, CC BY-NC-SA 4.0 para los datos, MIT para el código, OFL para las fuentes e ISC para los iconos. |
+| Advertencia Dermatológica | `#dermatologia` | Riesgo de irritación y alergias, prueba en piel o con decants de 24 a 48 horas antes de comprar (Ley 1480 de 2011). |
+| Datos del Proyecto y Atribución | `#atribucion` | Fuente, cambios realizados sobre los datos, CC BY-NC-SA 4.0 para los datos, MIT para el código y para three.js, OFL para las fuentes e ISC para los iconos. |
+
+Las direcciones antiguas (`#advertencia-dermatologica`, `#datos-y-atribucion`) siguen abriendo el
+mismo documento.
 
 Clima, momento del día, estilo y familias aparecen siempre como estimaciones calculadas a partir de los
 acordes, tanto en los filtros como en las tarjetas y en el detector de vacíos.
@@ -274,18 +306,20 @@ acordes, tanto en los filtros como en las tarjetas y en el detector de vacíos.
 
 | Criterio | Cómo se aplica |
 | --- | --- |
-| Contraste | Cada par texto/fondo de la paleta supera 4,5:1 y cada borde de control supera 3:1, en modo claro y oscuro. Por ejemplo, el texto principal sobre marfil llega a 16:1 y la terracota sobre marfil a 5,8:1. |
+| Contraste | Cada par texto/fondo del tema oscuro supera 4,5:1 (el más justo llega a 6,2:1) y cada borde de control supera 3:1. El texto principal sobre `#060608` llega a 17:1 y el ámbar a 9:1. La palabra gigante del hero es decorativa y queda fuera del árbol de accesibilidad. |
 | Teclado | Todo funciona sin ratón. El enlace *Saltar al contenido* es lo primero que recibe el foco. El buscador sigue el patrón *combobox* de WAI-ARIA (flechas, `Enter` para elegir, `Escape` para limpiar). Filtros con radios nativos, paginación con botones y un `<select>`, y modales que atrapan el foco, cierran con `Escape` y lo devuelven al enlace que los abrió. |
 | Foco visible | Anillo de 2 px con separación en todos los controles, con un color propio sobre los bloques obsidiana. |
-| Nombres accesibles | Los botones de solo icono llevan `aria-label` descriptivo (por ejemplo, «Quitar Sauvage de Dior de tu colección»). Los iconos decorativos van con `aria-hidden`, y la ilustración del hero tiene `role="img"` con título y descripción. |
+| Nombres accesibles | Los botones de solo icono llevan `aria-label` descriptivo (por ejemplo, «Quitar Sauvage de Dior de tu colección»). Los iconos decorativos van con `aria-hidden`. El lienzo 3D es decorativo; la figura que lo contiene tiene un pie de foto en vivo que dice qué muestra el frasco, y la ilustración de respaldo tiene `role="img"` con su descripción. |
 | Estados sin depender del color | El detector de vacíos combina icono, texto y número (*Vacío (0)*, *Escaso (1)*, *Cubierto (2)*). Las barras de puntaje muestran siempre el porcentaje. |
 | Anuncios | El número de sugerencias del buscador, el indicador de paginación y los mensajes de importar o borrar datos se anuncian con regiones `aria-live`. |
-| Movimiento | Se respeta `prefers-reduced-motion`. |
+| Movimiento | Se respeta `prefers-reduced-motion`: sin animaciones, sin desplazamiento suave y con el frasco ilustrado en lugar del 3D. |
+| Foco al elegir | «Ver en el frasco» lleva la vista y el foco al frasco, y «Volver a donde estaba» los devuelve al botón de origen. |
 | Objetivos táctiles | Las acciones principales, las opciones de filtro y la paginación miden 44 px de alto. Los controles secundarios (quitar un chip, *Buscar* en el detector de vacíos, pestañas del modal legal, píldora de la barra superior) miden entre 32 y 40 px, por encima del mínimo de 24 px que exige WCAG 2.2 AA. |
 
-Estas comprobaciones se hicieron con un Chromium sin interfaz: recorrido completo con teclado, ningún
-control sin nombre accesible, ningún SVG informativo sin texto alternativo, sin desbordamiento horizontal
-en 390 px y sin peticiones a otros orígenes.
+Estas comprobaciones se hicieron en Chromium con GPU real y sin WebGL: recorrido completo con teclado
+y foco visible, contraste medido en todo el texto visible, ningún control sin nombre accesible, ningún
+SVG informativo sin texto alternativo, sin desbordamiento horizontal en 390 px, consola limpia y sin
+peticiones a otros orígenes.
 
 ## Seguridad y privacidad por diseño
 
@@ -296,7 +330,7 @@ en 390 px y sin peticiones a otros orígenes.
 | Cabeceras HTTP estrictas | [`web/public/_headers`](web/public/_headers) aplica en Cloudflare Pages una CSP con `default-src 'none'` y sin `unsafe-inline` ni `unsafe-eval`, HSTS de 2 años, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` restrictiva y COOP/CORP `same-origin`. |
 | Validación con zod | El dataset, todo lo leído de `localStorage` y los respaldos `.json` importados pasan por esquemas `z.strictObject` con límites de tamaño, longitud, rango y coherencia de índices. Un dato inválido se descarta completo. |
 | Minimización de datos | El pipeline trabaja con una lista blanca de columnas. De las 18 columnas de origen descarta 8 (`description`, `reviews`, `source_url`, `perfumer`, metadatos del crawler) y limpia HTML y enlaces residuales en el resto. El JSON final no contiene ninguna URL externa. |
-| Sin terceros en el navegador | Fuentes autoalojadas y empaquetadas en `/assets` (sin Google Fonts ni CDNs), iconos SVG empaquetados e ilustraciones generadas en código. La CSP solo permite el propio origen. |
+| Sin terceros en el navegador | Fuentes autoalojadas y empaquetadas en `/assets` (sin Google Fonts ni CDNs), iconos SVG empaquetados, three.js empaquetado y un frasco 3D sin modelos ni texturas externas. La CSP solo permite el propio origen. |
 | Cadena de suministro | Dataset fijado a un commit de Hugging Face con verificación SHA-256, dependencias de fuentes en versión exacta, `npm ci` con lockfile, workflow de CI con permisos de solo lectura, despliegue con Wrangler en versión exacta (sin acciones de terceros) y token de Cloudflare limitado al entorno `production` de `main`, y sin source maps en producción. |
 
 ### Cumplimiento normativo
@@ -404,7 +438,10 @@ scent-engine/
     └── src/
         ├── components/
         │   ├── Layout.tsx     # barra superior, hero y pie con la navegación legal
-        │   ├── Art.tsx        # gráficos SVG propios (pirámide, monograma)
+        │   ├── Art.tsx        # gráficos SVG propios (monograma, mini pirámide)
+        │   ├── Showcase.tsx   # escenario del frasco: 3D diferido o ilustración SVG
+        │   ├── three/         # escena procedural (bottleScene.ts), PerfumeBottle3D, respaldo SVG
+        │   ├── Comparator.tsx # perfil vs mejor coincidencia vs joya oculta
         │   ├── CollectionPanel.tsx, GapPanel.tsx, FiltersPanel.tsx
         │   ├── Recommendations.tsx, RecommendationCard.tsx, Pagination.tsx
         │   ├── LegalDialog.tsx, LegalContent.tsx   # modal y textos legales
@@ -412,7 +449,10 @@ scent-engine/
         ├── index.css          # fuentes autoalojadas, tokens de color y movimiento reducido
         ├── lib/engine.ts      # coseno, novedad, popularidad, contexto, MMR incremental
         ├── lib/pyramid.ts     # pirámide olfativa a partir de los pesos de cada nota
-        ├── lib/legal.ts       # documentos legales y sus anclas
+        ├── config/siteConfig.ts       # textos editables, métricas, tamaños de página y metadatos legales
+        ├── config/olfactoryPalette.ts # atmósferas de color del frasco según acordes y filtros
+        ├── hooks/             # useScentEngine (estado y cálculo), useBottleTone, useReducedMotion
+        ├── lib/legal.ts       # anclas de los documentos legales y sus alias
         ├── lib/context.ts     # clima, momento, estilo y familias estimados; detector de vacíos
         ├── lib/schema.ts      # esquema zod del formato v2 e hidratación
         ├── lib/prefs.ts       # esquemas zod de colección y preferencias

@@ -51,6 +51,19 @@ publica en Cloudflare Pages.
 - **Ley 1480 de 2011 (Estatuto del Consumidor)**: la información mostrada debe ser veraz y no
   inducir a error. Las recomendaciones se presentan como orientativas, sin precios, sin enlaces de
   afiliado y sin sugerir relación comercial con las marcas.
+- Nada de afirmaciones promocionales sin respaldo («el mejor», «perfecto para ti», «calificación
+  verificada»). La calificación se atribuye siempre a la fuente («Comunidad Parfumo · N votos»), porque
+  Scent Engine no la verifica.
+- Los seis documentos legales viven en `web/src/components/LegalContent.tsx`. Sus títulos y la fecha
+  (`legalDocs`, `legalUpdated`) están en `web/src/config/siteConfig.ts`, y las anclas se resuelven en
+  `web/src/lib/legal.ts`: `#privacidad`, `#terminos`, `#cookies`, `#reembolsos`, `#dermatologia` y
+  `#atribucion`. Las anclas antiguas (`#advertencia-dermatologica`, `#datos-y-atribucion`) siguen
+  funcionando como alias (`legalAliases`); no las quites, puede haber enlaces externos. Si cambian los
+  datos que se guardan, las dependencias de terceros o el alojamiento, actualiza la política
+  correspondiente (por ejemplo, la tabla de claves de `localStorage` en Privacidad y Cookies, o la lista
+  de licencias en Atribución) y `legalUpdated`.
+- Importar un respaldo exige marcar una casilla de consentimiento en cada importación. Esa
+  autorización no se guarda en ningún lado.
 
 ## Licencia y atribución de datos
 
@@ -60,7 +73,8 @@ publica en Cloudflare Pages.
   commit, actualiza esas constantes, el README y la atribución de la interfaz.
 - El espejo declara licencia `unknown`; por prudencia los datos derivados (`perfumes_db.json`) se
   distribuyen bajo **CC BY-NC-SA 4.0**. Uso no comercial: no añadir monetización, anuncios ni
-  afiliados. La atribución debe estar visible en la interfaz (pie de `App.tsx`) y en el README.
+  afiliados. La atribución debe estar visible en la interfaz (pie, `SiteFooter` en
+  `web/src/components/Layout.tsx`) y en el README.
 - El código del repositorio es MIT (`LICENSE`). La licencia MIT no cubre los datos.
 - El pipeline minimiza datos: descarta reseñas, descripciones editoriales, URLs (fichas e imágenes),
   perfumistas y metadatos del crawler. El JSON final no debe contener URLs externas.
@@ -75,7 +89,77 @@ publica en Cloudflare Pages.
 - `web/src/lib/schema.ts` valida el formato y lo hidrata (normalización L2 y popularidad).
   `web/src/lib/context.ts` estima clima, momento y estilo a partir de los acordes: en la interfaz se
   presentan siempre como estimación (Ley 1480).
+- `web/src/lib/pyramid.ts` reconstruye la pirámide olfativa porque el peso entero de cada nota indica
+  su capa (`weights.top/heart/base × weightScale`, hoy 60/100/140) y el pipeline conserva el mayor si
+  una nota se repite. Si cambias esos pesos, cómo se combinan las notas repetidas o les aplicas otra
+  transformación (TF-IDF, normalización), revisa `pyramid.ts` en el mismo cambio.
 - Cualquier cambio de formato exige subir `version`, actualizar el esquema zod y un commit con `!`.
+
+## Diseño e interfaz
+
+Escaparate oscuro de alta perfumería: fondo `#060608`, luz ámbar y cobre, titulares monumentales y un
+frasco 3D en el hero. Los cambios visuales deben mantener este sistema, no crear uno paralelo.
+
+- **Configuración:** los textos editables, las métricas del hero, los tamaños de resultados y los
+  metadatos legales viven en `web/src/config/siteConfig.ts`; la paleta olfativa del frasco (atmósferas
+  y qué acordes, climas y estilos llevan a cada una) en `web/src/config/olfactoryPalette.ts`. No
+  dupliques esos textos o valores en los componentes.
+- **Colores:** el sitio tiene un solo tema, oscuro (`color-scheme: dark`). Solo los tokens semánticos
+  de `web/src/index.css` (`canvas`, `surface`, `sunken`, `ink`, `muted`, `accent`, `on-accent`,
+  `accent-soft`, `line`, `line-strong`, `invert*`, `danger`, `ok`). No usar colores de la paleta de
+  Tailwind (`stone-*`, `amber-*`…) ni hex sueltos en los componentes; la única excepción son los colores
+  de `olfactoryPalette.ts`, que se usan para el frasco y las barras de acordes, nunca para texto. Si
+  añades o cambias un token, verifica su contraste: texto ≥ 4,5:1 y bordes de controles ≥ 3:1
+  (WCAG 2.2 AA).
+- **Tipografía:** Fraunces (`font-display`, `font-display-tight`) para titulares e Instrument Sans para
+  el texto, autoalojadas desde `node_modules/@fontsource-variable` (subconjuntos latin y latin-ext) y
+  servidas desde `/assets`. Prohibido cargar fuentes desde Google Fonts u otros CDNs. Texto de cuerpo
+  de al menos 14 px (`text-sm`); `text-xs` solo para metadatos.
+- **Botones:** usar las clases de `web/src/components/ui.ts` (`pillPrimary`, `pillGhost`, `pillInvert`,
+  `pillQuiet`, `iconButton`). Acciones principales de 44 px de alto (`min-h-11`); ningún objetivo
+  táctil por debajo de 24 px.
+- **Imágenes:** sin fotos, logotipos ni imágenes de marcas o externas. Lo visual son composiciones
+  tipográficas, SVG generados en código (`web/src/components/Art.tsx`) y el frasco 3D.
+- **Frasco 3D (`web/src/components/three/`):** three.js en versión exacta, geometría y texturas
+  procedurales (`CanvasTexture`, `PMREMGenerator`). Prohibido cargar `.glb`, `.gltf`, HDRI, texturas o
+  *decoders* (Draco, KTX2) desde archivos o URLs, y usar *workers* o `blob:`: la CSP no se relaja por
+  el 3D. `PerfumeBottle3D` se carga con `React.lazy` desde `Showcase.tsx` solo si hay WebGL 2 y no se
+  pide movimiento reducido; en otro caso se muestra `BottleFallback` (SVG). El lienzo es decorativo
+  (`aria-hidden`) y lo que muestra el frasco se anuncia en el pie de la figura (`aria-live`). Todo lo que
+  crees en la escena debe liberarse en `dispose()` (geometrías, materiales, texturas, `renderer`,
+  `forceContextLoss`), y el bucle se pausa fuera de la vista o con la pestaña oculta.
+- **Movimiento:** suave y breve. Toda animación o desplazamiento debe respetar
+  `prefers-reduced-motion` (variantes `motion-safe:` y `scrollToElement` de `ui.ts`, que ya lo hace).
+- **Estimaciones:** clima, momento del día, estilo y familias se rotulan siempre como «estimado» en
+  filtros, tarjetas y detector de vacíos.
+
+### Paginación
+
+- Prohibido el *scroll* infinito y el «cargar más». Los resultados se paginan con
+  `web/src/components/Pagination.tsx`.
+- `results.pageSize = 12` en `web/src/config/siteConfig.ts`. El motor calcula hasta
+  `results.max = 120` a partir de `results.poolSize = 480` candidatos (`web/src/hooks/useScentEngine.ts`).
+  Si subes `max`, sube `poolSize` en proporción, mide el tiempo de `rank` y revisa `referenceMs`, la
+  cifra de referencia del hero.
+- La paginación debe conservar: botones *Anterior*/*Siguiente* con `aria-label`, números de página con
+  `aria-current="page"`, selector de página, el indicador «Mostrando X–Y de Z fragancias» en una región
+  `aria-live`, desplazamiento al inicio de la grilla con foco en el título de la sección y `<ol start>`
+  para numerar bien cada página.
+- Al cambiar la colección o los filtros se vuelve a la página 1. La página actual no se persiste.
+
+### Accesibilidad (WCAG 2.2 AA)
+
+- Todo debe funcionar con teclado (`Tab`, `Enter`, `Escape`, flechas en el buscador) y con foco
+  visible. No quitar el anillo de `:focus-visible` de `index.css` en controles interactivos.
+- Botones de solo icono con `aria-label` descriptivo; iconos decorativos con `aria-hidden`; SVG
+  informativos con `role="img"` y título o descripción.
+- El estado no se comunica solo con color (icono + texto + número).
+- Los modales usan `<dialog>` nativo con `showModal()`: atrapa el foco, cierra con `Escape` y devuelve el
+  foco al elemento que lo abrió.
+- Antes de dar por terminado un cambio visual, revisa en un navegador real el recorrido con teclado,
+  el contraste, el ancho de 390 px sin desbordamiento horizontal y la consola limpia (sin errores ni
+  advertencias). Para el 3D, prueba con WebGL (en Chromium sin interfaz hace falta `--headless=new` con
+  GPU) y sin WebGL o con `prefers-reduced-motion`, que deben mostrar la ilustración SVG.
 
 ## Comandos
 
