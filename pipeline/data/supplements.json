@@ -158,6 +158,46 @@
         {"title": "Scento: Old Fashioned (año y pirámide)", "url": "https://www.scento.com/perfumes/old-fashioned-by-kilian.md"}
       ],
       "curatedAt": "2026-12-02"
+    },
+    {
+      "brand": "Maison Francis Kurkdjian",
+      "name": "Baccarat Rouge 540",
+      "year": 2015,
+      "concentration": "Eau de Parfum",
+      "accords": ["sweet", "woody", "spicy", "synthetic", "floral"],
+      "notes": {
+        "top": ["saffron", "jasmine"],
+        "heart": ["amberwood", "ambergris"],
+        "base": ["fir resin", "cedar"]
+      },
+      "segment": "niche",
+      "positioningTier": "luxury_niche",
+      "sources": [
+        {"title": "Parfumo: Baccarat Rouge 540 Eau de Parfum (fila del dataset, sin votos: acordes)", "url": "https://www.parfumo.com/Perfumes/Maison_Francis_Kurkdjian/Baccarat_Rouge_540_Eau_de_Parfum"},
+        {"title": "John Lewis: Baccarat Rouge 540 Eau de Parfum (año 2015, concentración, jazmín, azafrán, cedro y ámbar gris)", "url": "https://www.johnlewis.com/maison-francis-kurkdjian-baccarat-rouge-540-eau-de-parfum/p2533146"},
+        {"title": "Scento: Baccarat Rouge 540 (año y pirámide por capas)", "url": "https://www.scento.com/perfumes/baccarat-rouge-540-maison-francis-kurkdjian.md"}
+      ],
+      "curatedAt": "2026-12-02"
+    },
+    {
+      "brand": "Lattafa",
+      "name": "Khamrah",
+      "year": 2022,
+      "concentration": "Eau de Parfum",
+      "accords": ["spicy", "sweet", "gourmand", "oriental", "resinous"],
+      "accordsFrom": "notes",
+      "notes": {
+        "top": ["cinnamon", "nutmeg", "bergamot"],
+        "heart": ["date", "praliné", "tuberose"],
+        "base": ["vanilla", "tonka bean", "myrrh", "benzoin", "akigalawood®"]
+      },
+      "segment": "arab",
+      "positioningTier": "accessible",
+      "sources": [
+        {"title": "Scento: Lattafa Khamrah (año, concentración y pirámide)", "url": "https://www.scento.com/perfumes/khamrah-lattafa.md"},
+        {"title": "Tendance Parfums: Lattafa Khamrah (año y pirámide)", "url": "https://www.tendance-parfums.com/en/khamrah-lattafa.html"}
+      ],
+      "curatedAt": "2026-12-02"
     }
   ]
 }

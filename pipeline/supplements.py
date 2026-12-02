@@ -43,7 +43,9 @@ _REQUIRED_ENTRY_KEYS = _ENTRY_KEYS - {"otherNotes", "segment", "positioningTier"
 SEGMENTS = ("designer", "niche", "arab", "classic")
 POSITIONING_TIERS = ("accessible", "mid_range", "luxury_niche")
 _SOURCE_KEYS = {"title", "url"}
-_NOTE_RE = re.compile(r"^[a-z0-9àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ'’&().\- ]{1,60}$")
+# «®» va permitido porque Parfumo escribe así las moléculas de marca («akigalawood®», «mahonial®»):
+# sin él, la nota del suplemento no coincidiría con la del catálogo.
+_NOTE_RE = re.compile(r"^[a-z0-9àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ'’&().®\- ]{1,60}$")
 # Control y formato invisible (bidi, ancho cero), que pueden disfrazar un nombre.
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 _HTTPS_RE = re.compile(r"^https://[a-z0-9.-]+\.[a-z]{2,}(/\S*)?$", re.IGNORECASE)

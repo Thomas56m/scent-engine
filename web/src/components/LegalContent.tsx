@@ -245,8 +245,9 @@ const BODIES: Record<LegalDocId, ReactNode> = {
       <H>Suplementos curados</H>
       <p>
         El dataset llega hasta 2024, y el catálogo deja fuera los perfumes con menos de 15 votos. Para cubrir algunos
-        huecos, un puñado de lanzamientos de 2024 a 2026 se añade a mano (por ejemplo, Rasasi Hawas Malibu o Lattafa
-        Khamrah Dukhan). Cada uno lleva solo marca, nombre, año, concentración, acordes y notas tomados de fichas públicas
+        huecos, añadimos a mano unos pocos perfumes. Casi todos son lanzamientos de 2024 a 2026 (Rasasi Hawas Malibu,
+        Lattafa Khamrah Dukhan); otros son referencias que la fuente no trae o trae sin votos, como Baccarat Rouge 540 o
+        Lattafa Khamrah. Cada uno lleva solo marca, nombre, año, concentración, acordes y notas tomados de fichas públicas
         (del fabricante, de Parfumo o de tiendas), sin calificaciones ni votos, y en la interfaz aparece como «suplemento
         curado». Cuando la fuente no publica acordes, los deducimos de las notas, y así queda anotado en el archivo de
         suplementos. Como no tienen votos, no se presentan como «poco conocidos».

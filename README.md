@@ -45,13 +45,13 @@ redundancia.
 
 | Base de datos generada | |
 | --- | --- |
-| Perfumes vectorizados | 15 071: 15 062 de Parfumo con al menos 15 votos y 9 suplementos curados |
+| Perfumes vectorizados | 15 073: 15 062 de Parfumo con al menos 15 votos y 11 suplementos curados |
 | Notas olfativas únicas | 3 048 |
 | Acordes | 21 |
 | Marcas | 989 |
-| Valores no nulos | 190 800 (12,7 por perfume) |
-| Segmento por casa | 7 361 nicho · 6 592 diseñador · 867 clásicos · 251 árabes |
-| Posicionamiento orientativo | 6 813 `$$` · 3 534 `$` · 2 096 `$$$` · 2 628 sin datos (casa sin clasificar) |
+| Valores no nulos | 190 827 (12,7 por perfume) |
+| Segmento por casa | 7 362 nicho · 6 592 diseñador · 867 clásicos · 252 árabes |
+| Posicionamiento orientativo | 6 813 `$$` · 3 535 `$` · 2 097 `$$$` · 2 628 sin datos (casa sin clasificar) |
 | Tamaño de `perfumes_db.json` | 2,22 MB (límite del pipeline: 2,5 MB) |
 
 ## Arquitectura
@@ -177,7 +177,7 @@ flowchart TB
 El dataset de Parfumo llega hasta 2024 y el pipeline descarta lo que tiene menos de 15 votos (antes
 eran 30; bajar el umbral recuperó unos 3 860 perfumes). Para cubrir algunos huecos,
 [`pipeline/data/supplements.json`](pipeline/data/supplements.json) añade perfumes a mano. Hoy son
-nueve:
+once:
 
 | Perfume | Por qué |
 | --- | --- |
@@ -186,6 +186,8 @@ nueve:
 | Lattafa Khamrah Dukhan (2025) y Asad Bourbon (2025) | Salieron después del dataset. |
 | French Avenue Liquid Brun (2024) y Afnan 9PM Rebel (2024) | Salieron después del dataset. |
 | YSL MYSLF Le Parfum (2024), Prada Paradigme (2025) y Kilian Old Fashioned (2024) | Salieron después del dataset. |
+| Maison Francis Kurkdjian Baccarat Rouge 540 (2015) | Está en el dataset (fechado en 2016), pero sin votos ni pirámide, así que el filtro lo descarta. Los acordes vienen de esa fila de Parfumo; el año y las notas, de John Lewis y Scento. En el catálogo sí está su bruma para el cabello. |
+| Lattafa Khamrah (2022) | No está en el dataset. Sus acordes se dedujeron de las notas. |
 
 Cada entrada lleva marca, nombre, año, concentración, acordes (en orden de importancia y dentro de los
 21 de Parfumo) y notas por capa, con al menos una fuente pública. Nunca calificaciones ni votos.

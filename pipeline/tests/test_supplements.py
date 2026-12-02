@@ -96,6 +96,13 @@ class ValidatorTests(unittest.TestCase):
         self.assertIsNone(plain.segment)
         self.assertIsNone(plain.positioning_tier)
 
+    def test_trademarked_notes_match_catalog_spelling(self) -> None:
+        notes = {"top": ["bergamot"], "heart": ["mahonial®"], "base": ["akigalawood®"]}
+        [sup] = parse_supplements(doc(with_changes(notes=notes)))
+        self.assertEqual(sup.notes["base"], ("akigalawood®",))
+        with self.assertRaises(SupplementError):
+            parse_supplements(doc(with_changes(notes={"top": ["bergamot™"], "heart": [], "base": []})))
+
     def test_accords_from_notes_is_declared(self) -> None:
         [sup] = parse_supplements(doc(with_changes(accordsFrom="notes")))
         self.assertEqual(sup.accords_from, "notes")
