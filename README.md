@@ -5,6 +5,7 @@
 ![Zero Backend](https://img.shields.io/badge/backend-none-2ea44f)
 ![Code: MIT](https://img.shields.io/badge/code-MIT-blue)
 ![Data: CC BY-NC-SA 4.0](https://img.shields.io/badge/data-CC%20BY--NC--SA%204.0-lightgrey)
+![WCAG 2.2 AA](https://img.shields.io/badge/WCAG%202.2-AA-9e3d18)
 
 Recomendador de perfumes que corre entero en el navegador. Le dices qué perfumes tienes y te sugiere
 otros que encajan con tu gusto, sin repetir lo que ya está en tu colección y sin empujarte siempre
@@ -76,8 +77,14 @@ Aquí `140` corresponde a notas de fondo (ámbar, cuero), `100` a notas de coraz
 salida y `48`–`80` a los cinco acordes principales según su posición.
 
 El navegador descarga ese archivo, lo valida con zod, normaliza cada vector (L2), calcula la
-popularidad y hace todos los cálculos localmente. Validar y cargar los 11 205 perfumes toma unos
-40 ms y cada recomendación unos 10 ms.
+popularidad y hace todos los cálculos localmente. Medido con Node 24 en un portátil Apple Silicon,
+validar y cargar los 11 205 perfumes toma unos 40 ms y calcular las 120 recomendaciones que se
+paginan, unos 13 ms.
+
+Como cada peso de nota identifica su capa, la interfaz también reconstruye la pirámide olfativa de
+cada perfume (salida, corazón y fondo) sin cambiar el formato del archivo
+([`web/src/lib/pyramid.ts`](web/src/lib/pyramid.ts)). Si una nota figura en varias capas, el
+pipeline conserva el peso mayor, así que aparece en la más profunda.
 
 ## El algoritmo
 
@@ -154,6 +161,10 @@ p^{*} = \arg\max_{p \notin S} \Big[\lambda\,\operatorname{score}(p) - (1 - \lamb
 \qquad \lambda = 0.75
 $$
 
+La app pide 120 resultados a partir de los 480 mejores candidatos. Para que eso siga siendo rápido, la
+similitud máxima de cada candidato con lo ya elegido se actualiza de forma incremental cada vez que se
+elige uno, en lugar de recalcularse desde cero: el costo pasa a ser proporcional a $k \cdot |\text{pool}|$.
+
 ### 5. Filtros contextuales: clima, momento del día y estilo
 
 El dataset no trae estación ni momento de uso, así que se **estiman** a partir de los cinco acordes
@@ -190,22 +201,91 @@ La implementación está en [`web/src/lib/engine.ts`](web/src/lib/engine.ts) y
 [`web/src/lib/context.ts`](web/src/lib/context.ts), y el ETL en
 [`pipeline/build_dataset.py`](pipeline/build_dataset.py).
 
+## Diseño editorial
+
+La interfaz toma el lenguaje de los catálogos de perfumería de autor: tipografía grande, mucho aire,
+bloques de color sólidos y una jerarquía que se lee como una revista. No usa fotos ni imágenes de
+marcas; todo lo visual son composiciones tipográficas y gráficos SVG generados en código
+([`web/src/components/Art.tsx`](web/src/components/Art.tsx)), así que no hay riesgos de derechos de autor.
+
+| Elemento | Decisión |
+| --- | --- |
+| Tipografía | [Fraunces](https://github.com/undercasetype/Fraunces) (variable, con eje óptico) para titulares monumentales y la itálica de acento; [Instrument Sans](https://github.com/Instrument/instrument-sans) para el texto. Ambas con licencia SIL OFL 1.1, autoalojadas con `@fontsource-variable` y limitadas a los subconjuntos latin y latin-ext. |
+| Paleta | Marfil cálido (`#f4ede1`), terracota (`#9e3d18`) y negro obsidiana (`#16120f`), con un ámbar (`#e39a5f`) para el modo oscuro. Los colores viven como tokens semánticos (`canvas`, `surface`, `ink`, `muted`, `accent`, `invert`…) en [`web/src/index.css`](web/src/index.css) y cambian solos con `prefers-color-scheme`. |
+| Estructura | Barra superior mínima con la marca centrada; hero compacto con la pirámide olfativa en SVG y tres cifras (fragancias, marcas y «0 datos tuyos enviados»); *Mi colección* junto al *Detector de vacíos* (bloque obsidiana); filtros en una banda de tres columnas; grilla de recomendaciones; pie obsidiana con la navegación legal. Las secciones van numeradas (I–IV) como en un catálogo. |
+| Botones | Píldoras: sólido terracota para la acción principal y contorno para las secundarias. |
+| Tarjetas | Puesto, marca, nombre, concentración y año; los tres acordes principales; la pirámide (salida, corazón y fondo, hasta cuatro notas por capa); barras de *Similitud*, *Novedad* y *Encaje*; calificación de la comunidad Parfumo en su escala original (0–10) con el número de votos; uso estimado (clima y momento) y el perfume más parecido de tu colección. |
+| Movimiento | Entradas suaves de tarjetas y paneles, elevación al pasar el cursor y barras animadas. Con `prefers-reduced-motion` todo se desactiva y el desplazamiento deja de ser suave. |
+
+La calificación se rotula como «Comunidad Parfumo · N votos» y no como «verificada»: es la media que
+publica la fuente y Scent Engine no la comprueba.
+
+### Paginación
+
+Nada de *scroll* infinito. Las recomendaciones (hasta 120) se reparten en páginas de **12 fragancias**
+([`web/src/components/Pagination.tsx`](web/src/components/Pagination.tsx)):
+
+- Botones *Anterior* y *Siguiente*, números de página (primera, última y vecinas de la actual, con
+  elipsis) y un selector para saltar a cualquier página.
+- Un indicador `Mostrando 13–24 de 120 fragancias · página 2 de 10`, anunciado a lectores de pantalla.
+- Al cambiar de página, la vista se desplaza con suavidad al inicio de la grilla y el foco pasa al
+  título de la sección, para que el teclado y los lectores de pantalla sigan el cambio.
+- Si cambias la colección o los filtros, la paginación vuelve a la página 1.
+- La lista usa `<ol start>` para que la numeración sea correcta en cada página, y la página actual
+  lleva `aria-current="page"`.
+
 ## Funciones de la app
 
 - **Mi colección, 100 % local.** Buscador con autocompletado accesible (teclado, sin tildes,
   ordenado por coincidencia y popularidad) para añadir o quitar perfumes. Se guarda en `localStorage`.
 - **Respaldo `.json`.** Exporta tu colección y tus filtros a un archivo en tu dispositivo e impórtalo
-  en otro navegador. Al importar, el archivo se valida con un esquema `z.strictObject` estricto
-  (límite de 64 KB, IDs con formato fijo, sin duplicados ni campos desconocidos) y, si algo falla, se
-  rechaza completo.
+  en otro navegador. Antes de elegir el archivo hay que marcar una casilla de consentimiento que
+  explica qué se lee y qué se guarda; esa autorización vale solo para esa importación y no se
+  almacena. El archivo se valida con un esquema `z.strictObject` estricto (límite de 64 KB, IDs con
+  formato fijo, sin duplicados ni campos desconocidos) y, si algo falla, se rechaza completo. El
+  respaldo exportado guarda solo la fecha, sin la hora.
+- **Recomendaciones paginadas.** Hasta 120 resultados en páginas de 12 (ver *Paginación*).
 - **Filtros contextuales**, **Nivel de Novedad**, **Clásicos ↔ Joyas ocultas** y **lista negra**
   (ver arriba). Las preferencias también se guardan en local.
 - **PWA instalable y offline.** Manifiesto, iconos (incluido uno *maskable*) y un service worker que
   el build genera con la lista exacta de archivos y una versión derivada de su contenido. Solo guarda
   en caché archivos públicos del propio origen, nunca datos del usuario.
-- **Avisos legales visibles.** Un aviso inicial y un modal accesible desde el pie y desde las
-  recomendaciones con independencia de marcas, advertencia dermatológica (probar decants en la piel
-  antes de comprar), privacidad local y atribución CC BY-NC-SA 4.0.
+- **Legal y transparencia.** Un aviso inicial y seis documentos (ver abajo), enlazados desde el pie.
+
+## Legal y transparencia
+
+Cada documento se abre en un modal sobre `<dialog>` nativo y tiene su propia dirección, así que se
+puede enlazar directamente y el botón *Atrás* del navegador lo cierra. Los textos están en
+[`web/src/components/LegalContent.tsx`](web/src/components/LegalContent.tsx).
+
+| Documento | Ancla | Qué cubre |
+| --- | --- | --- |
+| Política de Privacidad | `#privacidad` | Funcionamiento 100 % local, tabla con las tres claves de `localStorage` y su contenido, derechos del titular (Ley 1581 de 2012), alojamiento en Cloudflare Pages y caché de la PWA. |
+| Términos y Condiciones | `#terminos` | Naturaleza de la herramienta, carácter orientativo (Ley 1480 de 2011), uso no comercial, ausencia de garantías y ley colombiana aplicable. |
+| Política de Cookies y Analíticas | `#cookies` | El sitio no crea cookies ni usa analíticas propias o de terceros, y la CSP bloquearía cualquier script externo; por eso no hay banner. |
+| Política de Reembolsos y Aclaración Comercial | `#reembolsos` | Herramienta gratuita: no vende perfumes, no procesa pagos, no tiene afiliados ni relación con las marcas. Las compras se gestionan con el vendedor. |
+| Advertencia Dermatológica | `#advertencia-dermatologica` | Riesgo de irritación y alergias, prueba en piel o con decants de 24 a 48 horas antes de comprar (Ley 1480 de 2011). |
+| Datos del Proyecto y Atribución | `#datos-y-atribucion` | Fuente, cambios realizados sobre los datos, CC BY-NC-SA 4.0 para los datos, MIT para el código, OFL para las fuentes e ISC para los iconos. |
+
+Clima, momento del día, estilo y familias aparecen siempre como estimaciones calculadas a partir de los
+acordes, tanto en los filtros como en las tarjetas y en el detector de vacíos.
+
+## Accesibilidad (WCAG 2.2 AA)
+
+| Criterio | Cómo se aplica |
+| --- | --- |
+| Contraste | Cada par texto/fondo de la paleta supera 4,5:1 y cada borde de control supera 3:1, en modo claro y oscuro. Por ejemplo, el texto principal sobre marfil llega a 16:1 y la terracota sobre marfil a 5,8:1. |
+| Teclado | Todo funciona sin ratón. El enlace *Saltar al contenido* es lo primero que recibe el foco. El buscador sigue el patrón *combobox* de WAI-ARIA (flechas, `Enter` para elegir, `Escape` para limpiar). Filtros con radios nativos, paginación con botones y un `<select>`, y modales que atrapan el foco, cierran con `Escape` y lo devuelven al enlace que los abrió. |
+| Foco visible | Anillo de 2 px con separación en todos los controles, con un color propio sobre los bloques obsidiana. |
+| Nombres accesibles | Los botones de solo icono llevan `aria-label` descriptivo (por ejemplo, «Quitar Sauvage de Dior de tu colección»). Los iconos decorativos van con `aria-hidden`, y la ilustración del hero tiene `role="img"` con título y descripción. |
+| Estados sin depender del color | El detector de vacíos combina icono, texto y número (*Vacío (0)*, *Escaso (1)*, *Cubierto (2)*). Las barras de puntaje muestran siempre el porcentaje. |
+| Anuncios | El número de sugerencias del buscador, el indicador de paginación y los mensajes de importar o borrar datos se anuncian con regiones `aria-live`. |
+| Movimiento | Se respeta `prefers-reduced-motion`. |
+| Objetivos táctiles | Las acciones principales, las opciones de filtro y la paginación miden 44 px de alto. Los controles secundarios (quitar un chip, *Buscar* en el detector de vacíos, pestañas del modal legal, píldora de la barra superior) miden entre 32 y 40 px, por encima del mínimo de 24 px que exige WCAG 2.2 AA. |
+
+Estas comprobaciones se hicieron con un Chromium sin interfaz: recorrido completo con teclado, ningún
+control sin nombre accesible, ningún SVG informativo sin texto alternativo, sin desbordamiento horizontal
+en 390 px y sin peticiones a otros orígenes.
 
 ## Seguridad y privacidad por diseño
 
@@ -216,16 +296,20 @@ La implementación está en [`web/src/lib/engine.ts`](web/src/lib/engine.ts) y
 | Cabeceras HTTP estrictas | [`web/public/_headers`](web/public/_headers) aplica en Cloudflare Pages una CSP con `default-src 'none'` y sin `unsafe-inline` ni `unsafe-eval`, HSTS de 2 años, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` restrictiva y COOP/CORP `same-origin`. |
 | Validación con zod | El dataset, todo lo leído de `localStorage` y los respaldos `.json` importados pasan por esquemas `z.strictObject` con límites de tamaño, longitud, rango y coherencia de índices. Un dato inválido se descarta completo. |
 | Minimización de datos | El pipeline trabaja con una lista blanca de columnas. De las 18 columnas de origen descarta 8 (`description`, `reviews`, `source_url`, `perfumer`, metadatos del crawler) y limpia HTML y enlaces residuales en el resto. El JSON final no contiene ninguna URL externa. |
-| Cadena de suministro | Dataset fijado a un commit de Hugging Face con verificación SHA-256, `npm ci` con lockfile, workflow de CI con permisos de solo lectura, despliegue con Wrangler en versión exacta (sin acciones de terceros) y token de Cloudflare limitado al entorno `production` de `main`, y sin source maps en producción. |
+| Sin terceros en el navegador | Fuentes autoalojadas y empaquetadas en `/assets` (sin Google Fonts ni CDNs), iconos SVG empaquetados e ilustraciones generadas en código. La CSP solo permite el propio origen. |
+| Cadena de suministro | Dataset fijado a un commit de Hugging Face con verificación SHA-256, dependencias de fuentes en versión exacta, `npm ci` con lockfile, workflow de CI con permisos de solo lectura, despliegue con Wrangler en versión exacta (sin acciones de terceros) y token de Cloudflare limitado al entorno `production` de `main`, y sin source maps en producción. |
 
 ### Cumplimiento normativo
 
 - **Ley 1581 de 2012 (Colombia, protección de datos personales).** La aplicación no recolecta, transmite
   ni almacena datos personales en servidores. La información de la colección queda en el
-  navegador del titular, que la controla y puede suprimirla en cualquier momento.
+  navegador del titular, que la controla y puede suprimirla en cualquier momento. Importar un
+  respaldo exige una autorización expresa en cada importación, y la política de privacidad detalla
+  exactamente qué claves se guardan.
 - **Ley 1480 de 2011 (Estatuto del Consumidor).** Las recomendaciones se presentan como
   orientativas, sin precios, sin enlaces de afiliado y sin sugerir relación comercial con las marcas,
-  para no inducir a error al usuario.
+  para no inducir a error al usuario. Las estimaciones de uso se rotulan como tales, la calificación
+  se atribuye a la comunidad Parfumo y hay una advertencia dermatológica visible.
 - **Licencia de los datos.** El espejo de Hugging Face declara la licencia como `unknown` y el
   dataset original de Kaggle ya no está disponible. Por prudencia, los datos derivados
   (`perfumes_db.json`) se comparten bajo
@@ -318,8 +402,17 @@ scent-engine/
     ├── pwa/sw.template.js     # service worker; vite.config.ts le inyecta versión y precache
     ├── scripts/generate-icons.mjs
     └── src/
-        ├── components/        # colección, filtros, vacíos, recomendaciones, avisos legales
-        ├── lib/engine.ts      # coseno, novedad, popularidad, contexto, MMR
+        ├── components/
+        │   ├── Layout.tsx     # barra superior, hero y pie con la navegación legal
+        │   ├── Art.tsx        # gráficos SVG propios (pirámide, monograma)
+        │   ├── CollectionPanel.tsx, GapPanel.tsx, FiltersPanel.tsx
+        │   ├── Recommendations.tsx, RecommendationCard.tsx, Pagination.tsx
+        │   ├── LegalDialog.tsx, LegalContent.tsx   # modal y textos legales
+        │   └── ui.ts          # clases compartidas (píldoras, campos) y scroll accesible
+        ├── index.css          # fuentes autoalojadas, tokens de color y movimiento reducido
+        ├── lib/engine.ts      # coseno, novedad, popularidad, contexto, MMR incremental
+        ├── lib/pyramid.ts     # pirámide olfativa a partir de los pesos de cada nota
+        ├── lib/legal.ts       # documentos legales y sus anclas
         ├── lib/context.ts     # clima, momento, estilo y familias estimados; detector de vacíos
         ├── lib/schema.ts      # esquema zod del formato v2 e hidratación
         ├── lib/prefs.ts       # esquemas zod de colección y preferencias
@@ -337,6 +430,8 @@ scent-engine/
   [`junyeong-nero/perfume-dataset`](https://huggingface.co/datasets/junyeong-nero/perfume-dataset).
   Los datos derivados se distribuyen bajo CC BY-NC-SA 4.0.
 - **Código:** licencia [MIT](LICENSE).
+- **Tipografías:** Fraunces e Instrument Sans, licencia SIL Open Font License 1.1.
+- **Iconos:** [Lucide](https://lucide.dev/), licencia ISC.
 
 Este proyecto no está afiliado a Parfumo ni a ninguna de las marcas mencionadas. Las calificaciones
 se muestran en la escala original de Parfumo (0 a 10).
