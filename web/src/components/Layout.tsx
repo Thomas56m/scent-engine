@@ -56,6 +56,8 @@ interface HeroProps {
   onAcknowledge: () => void
   /** Escenario del frasco (3D o SVG). */
   stage: ReactNode
+  /** Controles rápidos del estudio (columna izquierda): «Compra segura» y acceso a los filtros. */
+  controls: ReactNode
 }
 
 function Metric({ value, label }: { value: string; label: string }) {
@@ -67,8 +69,8 @@ function Metric({ value, label }: { value: string; label: string }) {
   )
 }
 
-/** Hero tipo escaparate: título, frasco sobre palabra monumental y tres métricas. */
-export function Hero({ catalog, rankMs, noticeAck, onAcknowledge, stage }: HeroProps) {
+/** Estudio partido: título y controles a la izquierda, frasco a la derecha; métricas debajo. */
+export function Hero({ catalog, rankMs, noticeAck, onAcknowledge, stage, controls }: HeroProps) {
   const catalogText = catalog === null ? '—' : count(catalog)
   const latency =
     rankMs === null
@@ -76,26 +78,25 @@ export function Hero({ catalog, rankMs, noticeAck, onAcknowledge, stage }: HeroP
       : { value: `${Math.max(1, Math.round(rankMs))} ms`, label: metrics.latencyMeasured }
 
   return (
-    <section id="inicio" aria-labelledby="hero-title" className="flex flex-col gap-10 pt-10 sm:pt-14">
-      <div className="animate-rise flex flex-col items-center gap-5 text-center">
-        <p className="eyebrow text-accent">{hero.eyebrow}</p>
-        <h1 id="hero-title" className="font-display-tight text-[clamp(3rem,9vw,7.5rem)] text-balance">
-          {hero.titleLead} <em className="font-light text-accent">{hero.titleAccent}</em>.
-        </h1>
-      </div>
-
-      {stage}
-
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-        <p className="max-w-2xl text-lg text-muted">{hero.lead(catalog === null ? 'miles de' : catalogText)}</p>
-        <div className="flex flex-wrap gap-3">
-          <a href="#coleccion" className={pillPrimary}>
-            {hero.ctaPrimary} <ArrowDown className="size-4" aria-hidden />
-          </a>
-          <a href="#privacidad" className={pillGhost}>
-            {hero.ctaSecondary}
-          </a>
+    <section id="inicio" aria-labelledby="hero-title" className="flex flex-col gap-10 pt-8 sm:pt-12">
+      <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
+        <div className="animate-rise flex flex-col gap-7">
+          <p className="eyebrow text-accent">{hero.eyebrow}</p>
+          <h1 id="hero-title" className="font-display-tight text-[clamp(3rem,7vw,6.25rem)] text-balance">
+            {hero.titleLead} <em className="font-light text-accent">{hero.titleAccent}</em>.
+          </h1>
+          <p className="max-w-xl text-base text-muted sm:text-lg">{hero.lead(catalog === null ? 'miles de' : catalogText)}</p>
+          {controls}
+          <div className="flex flex-wrap gap-3">
+            <a href="#coleccion" className={pillPrimary}>
+              {hero.ctaPrimary} <ArrowDown className="size-4" aria-hidden />
+            </a>
+            <a href="#privacidad" className={pillGhost}>
+              {hero.ctaSecondary}
+            </a>
+          </div>
         </div>
+        {stage}
       </div>
 
       <dl className="grid divide-y divide-line border-y border-line-strong sm:grid-cols-3 sm:divide-x sm:divide-y-0">

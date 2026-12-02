@@ -47,6 +47,8 @@ export interface SceneOptions {
   /** Giro automático en radianes por segundo. */
   autoRotate: number
   particles: number
+  /** Nivel de detalle: «low» en pantallas pequeñas o táctiles (menos segmentos en las piezas redondas). */
+  detail: 'high' | 'low'
   /** Se llama si el navegador pierde el contexto WebGL. */
   onContextLost: () => void
 }
@@ -147,9 +149,14 @@ function studioEnvironment(renderer: WebGLRenderer): WebGLRenderTarget {
   return target
 }
 
+/** Tope de devicePixelRatio para el lienzo. */
+export const MAX_PIXEL_RATIO = 1.5
+
 export function createBottleScene(host: HTMLElement, options: SceneOptions): BottleController {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  // Densidad de píxeles limitada a 1,5: en pantallas 3x el costo de relleno se dispara sin ganancia visible.
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO))
+  const seg = (n: number) => (options.detail === 'low' ? Math.max(12, Math.round(n * 0.55)) : n)
   renderer.outputColorSpace = SRGBColorSpace
   renderer.toneMapping = ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
@@ -287,12 +294,12 @@ export function createBottleScene(host: HTMLElement, options: SceneOptions): Bot
     bottle.add(mesh)
     return mesh
   }
-  part(new CylinderGeometry(0.2, 0.23, 0.16, 48), darkMetal, bodyHalf + 0.08)
-  part(new CylinderGeometry(0.34, 0.34, 0.62, 72), metal, bodyHalf + 0.16 + 0.31)
-  const groove = part(new TorusGeometry(0.342, 0.012, 8, 72), darkMetal, bodyHalf + 0.32)
+  part(new CylinderGeometry(0.2, 0.23, 0.16, seg(48)), darkMetal, bodyHalf + 0.08)
+  part(new CylinderGeometry(0.34, 0.34, 0.62, seg(72)), metal, bodyHalf + 0.16 + 0.31)
+  const groove = part(new TorusGeometry(0.342, 0.012, 8, seg(72)), darkMetal, bodyHalf + 0.32)
   groove.rotation.x = Math.PI / 2
-  part(new CylinderGeometry(0.31, 0.34, 0.05, 72), metal, bodyHalf + 0.8)
-  part(new CylinderGeometry(0.15, 0.15, 0.14, 48), darkMetal, bodyHalf + 0.9)
+  part(new CylinderGeometry(0.31, 0.34, 0.05, seg(72)), metal, bodyHalf + 0.8)
+  part(new CylinderGeometry(0.15, 0.15, 0.14, seg(48)), darkMetal, bodyHalf + 0.9)
   const nozzle = part(new CylinderGeometry(0.03, 0.03, 0.1, 16), darkMetal, bodyHalf + 0.9)
   nozzle.rotation.z = Math.PI / 2
   nozzle.position.x = 0.18
@@ -301,7 +308,7 @@ export function createBottleScene(host: HTMLElement, options: SceneOptions): Bot
   scene.add(bottle)
 
   // Pedestal y sombra de contacto (fijos).
-  const plinth = new Mesh(new CylinderGeometry(1.75, 1.85, 0.14, 96), plinthMaterial)
+  const plinth = new Mesh(new CylinderGeometry(1.75, 1.85, 0.14, seg(96)), plinthMaterial)
   plinth.position.y = bottle.position.y - bodyHalf - 0.075
   scene.add(plinth)
   const shadow = new Mesh(new PlaneGeometry(3.2, 1.7), shadowMaterial)

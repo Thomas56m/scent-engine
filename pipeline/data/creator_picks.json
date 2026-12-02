@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "Etiquetas opcionales y curadas a mano: un perfume entra aquí solo si un creador lo reseñó en un video público que se puede enlazar en «source». Nunca se copian transcripciones, frases ni calificaciones del creador. Las URLs se quedan en este archivo y no pasan a perfumes_db.json.",
+  "picks": []
+}

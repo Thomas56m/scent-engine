@@ -260,9 +260,9 @@ export function CollectionPanel({
           onClick={onExport}
           disabled={!hasAny}
           className={pillGhost}
-          aria-label="Exportar respaldo de tu colección y preferencias como archivo .json"
         >
           <FileDown className="size-4" aria-hidden /> Exportar .json
+          <span className="sr-only">: respaldo de tu colección y tus preferencias</span>
         </button>
         <button
           type="button"
@@ -277,9 +277,9 @@ export function CollectionPanel({
           type="button"
           onClick={wipe}
           className={`${pillQuiet} ml-auto hover:text-danger`}
-          aria-label="Borrar todos mis datos guardados en este navegador"
         >
           <Trash2 className="size-4" aria-hidden /> Borrar mis datos
+          <span className="sr-only"> guardados en este navegador</span>
         </button>
       </div>
 

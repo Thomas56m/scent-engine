@@ -42,9 +42,13 @@ jobs:
         run: |
           npx tsc --noEmit -p tsconfig.app.json
           npx tsc --noEmit -p tsconfig.node.json
+          npx tsc --noEmit -p tsconfig.test.json
 
       - name: Lint
         run: npm run lint
+
+      - name: Unit tests
+        run: npm test
 
       - name: Production build
         run: npm run build

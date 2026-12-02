@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "note": "Clasificación orientativa por casa (segmento y posicionamiento). No es un precio ni una oferta: resume en qué franja del mercado suele moverse cada casa. Las casas que no están aquí se clasifican con una heurística y se marcan como tal.",
+  "groups": [
+    {
+      "segment": "designer",
+      "tier": "accessible",
+      "houses": [
+        "Zara", "Yves Rocher", "Avon", "Bath & Body Works", "The Body Shop", "Rituals", "Mexx", "s.Oliver",
+        "Laura Biagiotti", "Victoria's Secret", "Joop!", "Coty", "Otto Kern", "Tom Tailor", "Bruno Banani",
+        "Mäurer & Wirtz", "Puma", "Adidas", "Jaguar", "David Beckham", "Britney Spears", "Naomi Campbell",
+        "Jennifer Lopez", "Christina Aguilera", "Benetton", "Dana", "Axe / Lynx", "Oriflame", "LR / Racine",
+        "Yardley", "Judith Williams", "Elizabeth Taylor", "Hollister", "Abercrombie & Fitch", "Banana Republic",
+        "Replay", "Guess", "Tommy Hilfiger", "Jacomo", "Iceberg", "Ted Lapidus", "Juicy Couture", "Kenneth Cole",
+        "Mauboussin", "Câline", "Georges Rech", "4711", "Roger & Gallet", "Crabtree & Evelyn", "Calvin Klein",
+        "Jil Sander", "Elizabeth Arden", "Escada", "Davidoff", "Trussardi", "DKNY / Donna Karan",
+        "Salvatore Ferragamo", "Lacoste", "Lolita Lempicka", "Lanvin", "Roberto Cavalli", "Karl Lagerfeld",
+        "Grès", "Cerruti", "Salvador Dali", "Jimmy Choo", "Jesus del Pozo", "La Perla", "Moschino", "Montblanc",
+        "Marbert", "Dsquared²", "Vera Wang", "Gianfranco Ferré", "Anna Sui", "Michalsky", "Miro",
+        "Masakï Matsushïma", "Annayake / アナヤケ", "Rammstein", "Korres", "Ulric de Varens", "Cacharel",
+        "Lush / Cosmetics To Go", "L'Erbolario", "L'Occitane en Provence", "Demeter Fragrance Library / The Library Of Fragrance",
+        "Parfum-Individual Harry Lehmann", "Mercedes-Benz", "Aigner", "Diesel", "Michael Kors"
+      ]
+    },
+    {
+      "segment": "designer",
+      "tier": "mid_range",
+      "houses": [
+        "Guerlain", "Dior", "Giorgio Armani", "Yves Saint Laurent", "Givenchy", "Mugler", "Hugo Boss", "Bvlgari",
+        "Lancôme", "Kenzo", "Dolce & Gabbana", "Chanel", "Cartier", "Hermès", "Gucci", "Estēe Lauder", "Prada",
+        "Paco Rabanne", "Rabanne", "Issey Miyake", "Lalique", "Carolina Herrera", "Burberry", "Jean Paul Gaultier",
+        "Loewe", "Van Cleef & Arpels", "Chopard", "Rochas", "Marc Jacobs", "Chloé", "Valentino", "Versace",
+        "Ralph Lauren", "Nina Ricci", "Boucheron", "Narciso Rodriguez", "Etro", "Azzaro", "Shiseido / 資生堂",
+        "Ermenegildo Zegna", "Elie Saab", "Dunhill", "Jean Patou", "Bottega Veneta", "Maison Margiela",
+        "Oscar de la Renta", "Balmain", "Viktor & Rolf", "Zadig & Voltaire", "Balenciaga", "Bogner", "Fendi",
+        "John Varvatos", "Agent Provocateur", "Sisley", "Clinique", "Courrèges", "Costume National", "Aerin",
+        "Kayali", "Clean", "Jo Malone", "Acqua di Parma", "Molton Brown", "Coach", "Ellis Brooklyn"
+      ]
+    },
+    {
+      "segment": "designer",
+      "tier": "luxury_niche",
+      "houses": ["Tom Ford", "Louis Vuitton"]
+    },
+    {
+      "segment": "niche",
+      "tier": "accessible",
+      "houses": [
+        "Fragonard", "Galimard", "Berdoues", "Tesori d'Oriente", "Chabaud", "La Maison de la Vanille",
+        "Jeanne en Provence", "Le Couvent", "Shay & Blue", "Molinard"
+      ]
+    },
+    {
+      "segment": "niche",
+      "tier": "mid_range",
+      "houses": [
+        "Caron", "Diptyque", "Mancera", "Montale", "Pierre Guillaume", "L'Artisan Parfumeur", "Comme des Garçons",
+        "Serge Lutens", "Duftanker MGO Duftmanufaktur", "Aaron Terence Hughes", "Keiko Mecheri", "Goutal",
+        "Nicolaï / Parfums de Nicolaï", "Miller Harris", "Floris", "Etat Libre d'Orange", "House of Matriarch",
+        "Les Parfums de Rosine", "Gritti", "Comptoir Sud Pacifique", "Farmacia SS. Annunziata", "Santa Maria Novella",
+        "Zoologist", "Olympic Orchids Artisan Perfumes", "Il Profvmo", "Pineward", "Histoires de Parfums",
+        "D.S. & Durga", "Maître Parfumeur et Gantier", "Teone Reinthal Natural Perfume", "Lubin", "Juliette Has A Gun",
+        "Carner", "Laboratorio Olfattivo", "Perris Monte Carlo", "Lorenzo Villoresi", "Réminiscence", "The House of Oud",
+        "The Different Company", "Le Galion", "Tauer Perfumes", "Robert Piguet", "Carthusia", "Atkinsons", "Jovoy",
+        "Houbigant", "Oriza L. Legrand", "Parfum d'Empire", "Liquides Imaginaires", "Imaginary Authors", "Bois 1920",
+        "Kerosene", "Simone Andreoli", "Rancé 1795", "Spezierie Palazzo Vecchio / I Profumi di Firenze",
+        "Zarkoperfume", "Franck Boclet", "Acca Kappa", "Neil Morris Fragrances", "Heeley", "Phaedon",
+        "Frau Tonis Parfum", "Annette Neuffer", "Olfactive Studio", "Ayala Moriel", "Gallagher Fragrances", "Rogue",
+        "Profumi del Forte", "4160 Tuesdays", "bdk Parfums", "Prin", "Téo Cabanel", "Eisenberg", "Frapin",
+        "Theodoros Kalotinis", "YS Uzac", "Francesca Bianchi", "Santi Burgas", "Escentric Molecules", "d'Orsay",
+        "Masque", "Lorenzo Pazzaglia", "Bohoboco", "Brecourt", "J.F. Schwarzlose Berlin", "Une Nuit Nomade",
+        "Maria Candida Gentile", "Parle Moi de Parfum", "Maison Tahité", "Pana Dora", "LPDO", "Les Eaux Primordiales",
+        "What We Do Is Secret / A Lab on Fire", "Meo Fusciuni", "Jul et Mad", "Birkholz", "V Canto", "Nobile 1942",
+        "Eight & Bob", "Alexandre.J", "Byredo"
+      ]
+    },
+    {
+      "segment": "niche",
+      "tier": "luxury_niche",
+      "houses": [
+        "XerJoff", "Roja Parfums", "Ensar Oud / Oriscent", "Penhaligon's", "Kilian", "Tiziana Terenzi", "Creed",
+        "Ormonde Jayne", "M. Micallef", "The Merchant Of Venice", "Bond No. 9", "Boadicea the Victorious",
+        "Clive Christian", "Memo Paris", "Profumum Roma", "Ex Nihilo", "Nishane", "Maison Francis Kurkdjian",
+        "Ramón Monegal", "Editions de Parfums Frédéric Malle", "Le Labo", "LM Parfums", "Stéphane Humbert Lucas",
+        "Electimuss", "Areej Le Doré", "Mizensir", "Thameen", "Parfums de Marly", "Maison Mona di Orio",
+        "Henry Jacques", "Parfums MDCI", "Filippo Sorcinelli", "Moresque", "Vilhelm Parfumerie", "Floraïku",
+        "Nasomatto", "Ella K Parfums", "By Terry", "Mendittorosa", "soOud", "Maison Crivelli", "Initio", "Zaharoff",
+        "Dusita", "Fueguia 1833", "Sospiro", "The Harmonist", "Pantheon", "Orto Parisi", "Amouage"
+      ]
+    },
+    {
+      "segment": "arab",
+      "tier": "accessible",
+      "houses": [
+        "Al Haramain / الحرمين", "Armaf", "Rasasi", "Swiss Arabian", "Afnan Perfumes", "Nabeel", "Lattafa / لطافة",
+        "Ard Al Zaafaran", "Maison Alhambra", "French Avenue", "Fragrance World", "Zimaya", "Al Rehab", "Asdaaf",
+        "Bait Al Bakhoor", "Paris Corner", "Khadlaj", "Rayhaan"
+      ]
+    },
+    {
+      "segment": "arab",
+      "tier": "mid_range",
+      "houses": ["Ajmal", "Arabian Oud", "Orientica"]
+    },
+    {
+      "segment": "arab",
+      "tier": "luxury_niche",
+      "houses": ["Abdul Samad Al Qurashi / عبدالصمد القرشي", "Widian / AJ Arabia", "Kajal"]
+    }
+  ]
+}

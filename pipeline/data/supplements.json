@@ -34,6 +34,130 @@
         { "title": "Parfumo: Hawas for Him (registro del dataset de origen, sin votos)", "url": "https://www.parfumo.com/Perfumes/Rasasi/Hawas_for_Men" }
       ],
       "curatedAt": "2026-12-02"
+    },
+    {
+      "brand": "Lattafa",
+      "name": "Khamrah Dukhan",
+      "year": 2025,
+      "concentration": "Eau de Parfum",
+      "accords": ["spicy", "sweet", "resinous", "smoky", "oriental"],
+      "accordsFrom": "notes",
+      "notes": {
+        "top": ["spices", "pimento", "mandarin orange"],
+        "heart": ["incense", "labdanum", "orange blossom", "patchouli"],
+        "base": ["praliné", "tobacco", "amber", "tonka bean", "benzoin"]
+      },
+      "sources": [
+        {"title": "Scento: Khamrah Dukhan (año, concentración y pirámide)", "url": "https://www.scento.com/perfumes/khamrah-dukhan-lattafa.md"},
+        {"title": "Scentverdict: Lattafa Khamrah Dukhan", "url": "https://scentverdict.com/perfume/lattafa-khamrah-dukhan-eau-de-parfum"}
+      ],
+      "curatedAt": "2026-12-02"
+    },
+    {
+      "brand": "Lattafa",
+      "name": "Asad Bourbon",
+      "year": 2025,
+      "concentration": "Eau de Parfum",
+      "accords": ["sweet", "spicy", "gourmand", "oriental", "woody"],
+      "accordsFrom": "notes",
+      "notes": {
+        "top": ["lavender", "mirabelle plum", "pink pepper"],
+        "heart": ["cocoa", "nutmeg", "davana"],
+        "base": ["bourbon vanilla", "amber", "vetiver"]
+      },
+      "sources": [
+        {"title": "Scento: Asad Bourbon (año, concentración y pirámide)", "url": "https://www.scento.com/perfumes/asad-bourbon-lattafa.md"}
+      ],
+      "curatedAt": "2026-12-02"
+    },
+    {
+      "brand": "French Avenue",
+      "name": "Liquid Brun",
+      "year": 2024,
+      "concentration": "Eau de Parfum",
+      "accords": ["sweet", "spicy", "gourmand", "oriental", "woody"],
+      "accordsFrom": "notes",
+      "notes": {
+        "top": ["cinnamon", "orange blossom", "cardamom", "bergamot"],
+        "heart": ["bourbon vanilla", "elemi resin"],
+        "base": ["praliné", "ambroxan", "musk", "guaiac wood"]
+      },
+      "sources": [
+        {"title": "Scento: Liquid Brun (año, concentración y pirámide)", "url": "https://www.scento.com/perfumes/liquid-brun-french-avenue.md"},
+        {"title": "Notino: French Avenue Liquid Brun", "url": "https://www.notino.co.uk/french-avenue/liquid-brun-eau-de-parfum-unisex/"}
+      ],
+      "curatedAt": "2026-12-02"
+    },
+    {
+      "brand": "Afnan Perfumes",
+      "name": "9PM Rebel",
+      "year": 2024,
+      "concentration": "Eau de Parfum",
+      "accords": ["fruity", "sweet", "woody", "fresh"],
+      "accordsFrom": "notes",
+      "notes": {
+        "top": ["pineapple", "green apple", "mandarin orange"],
+        "heart": ["oakmoss", "cedarwood", "vanilla"],
+        "base": ["dry woods", "ambergris", "caramel", "musk"]
+      },
+      "sources": [
+        {"title": "Scento: 9PM Rebel (año, concentración y pirámide)", "url": "https://www.scento.com/perfumes/9pm-rebel-afnan.md"}
+      ],
+      "curatedAt": "2026-12-02"
+    },
+    {
+      "brand": "Yves Saint Laurent",
+      "name": "MYSLF Le Parfum",
+      "year": 2024,
+      "concentration": null,
+      "accords": ["sweet", "floral", "woody", "spicy", "oriental"],
+      "accordsFrom": "notes",
+      "notes": {
+        "top": ["black pepper"],
+        "heart": ["orange blossom"],
+        "base": ["bourbon vanilla", "amber", "woody notes", "patchouli"]
+      },
+      "sources": [
+        {"title": "Scento: MYSLF Le Parfum (año y pirámide)", "url": "https://www.scento.com/perfumes/myslf-le-parfum-yves-saint-laurent.md"}
+      ],
+      "curatedAt": "2026-12-02"
+    },
+    {
+      "brand": "Prada",
+      "name": "Paradigme",
+      "year": 2025,
+      "concentration": "Eau de Parfum",
+      "accords": ["fresh", "citrus", "woody", "floral", "resinous"],
+      "accordsFrom": "notes",
+      "notes": {
+        "top": ["calabrian bergamot"],
+        "heart": ["bourbon geranium", "rose"],
+        "base": ["peru balsam", "benzoin", "guaiac wood"]
+      },
+      "otherNotes": ["musk"],
+      "sources": [
+        {"title": "Prada Beauty: Paradigme Eau de Parfum (ficha del fabricante)", "url": "https://www.prada-beauty.com/paradigme-eau-de-parfum/3614274485868.html"},
+        {"title": "The Perfume Shop: Prada Paradigme Eau de Parfum", "url": "https://www.theperfumeshop.com/prada/paradigme/eau-de-parfum-spray/p/74940EDPJU"}
+      ],
+      "curatedAt": "2026-12-02"
+    },
+    {
+      "brand": "Kilian",
+      "name": "Old Fashioned",
+      "year": 2024,
+      "concentration": "Eau de Parfum",
+      "accords": ["sweet", "resinous", "woody"],
+      "accordsFrom": "notes",
+      "notes": {
+        "top": ["wheat", "davana"],
+        "heart": ["immortelle", "cedarwood"],
+        "base": ["tolu balm", "styrax"]
+      },
+      "sources": [
+        {"title": "Kilian Paris: Old Fashioned (ficha del fabricante)", "url": "https://www.bykilian.com/product/19797/128762/perfume/old-fashioned/the-liquors"},
+        {"title": "Scento: Old Fashioned (año y pirámide)", "url": "https://www.scento.com/perfumes/old-fashioned-by-kilian.md"}
+      ],
+      "curatedAt": "2026-12-02"
     }
   ]
 }

@@ -3,8 +3,9 @@ import { Info } from 'lucide-react'
 import type { ContextIndex } from '../lib/context'
 import type { Recommendation } from '../lib/engine'
 import { count } from '../lib/format'
-import { results, sections } from '../config/siteConfig'
+import { massAppealToggle, results, sections } from '../config/siteConfig'
 import { pyramidOf } from '../lib/pyramid'
+import type { MetricsIndex } from '../lib/metrics'
 import type { PerfumeDb } from '../lib/schema'
 import { Pagination } from './Pagination'
 import { RecommendationCard } from './RecommendationCard'
@@ -15,16 +16,23 @@ const PAGE_SIZE = results.pageSize
 interface Props {
   items: readonly Recommendation[]
   contexts: ContextIndex
-  db: Pick<PerfumeDb, 'vocab' | 'weights' | 'weightScale' | 'ratingScale'>
+  db: Pick<PerfumeDb, 'vocab' | 'ratingScale'>
+  metrics: MetricsIndex
+  massAppeal: boolean
+  pins: readonly string[]
   hasCollection: boolean
   hasContext: boolean
   /** Hay un recálculo en curso (los controles se aplican en diferido). */
   pending: boolean
   shownId: string | null
   onShow: (id: string, returnTo: string) => void
+  onOpen: (id: string, returnTo: string) => void
+  onTogglePin: (id: string) => boolean
 }
 
-export function Recommendations({ items, contexts, db, hasCollection, hasContext, pending, shownId, onShow }: Props) {
+export function Recommendations(props: Props) {
+  const { items, contexts, db, metrics, hasCollection, hasContext, pending, shownId, onShow } = props
+  const pinned = new Set(props.pins)
   // La página vuelve a 1 cuando cambian los resultados (colección o filtros): se ajusta en render.
   const [paging, setPaging] = useState({ items, page: 1 })
   const page = paging.items === items ? paging.page : 1
@@ -64,6 +72,8 @@ export function Recommendations({ items, contexts, db, hasCollection, hasContext
         </p>
       </header>
 
+      {props.massAppeal && <p className="-mt-4 text-sm text-muted">{massAppealToggle.on}</p>}
+
       <div className="flex flex-col gap-3 rounded-3xl bg-accent-soft px-5 py-4 text-sm lg:flex-row lg:items-start lg:gap-6">
         <p className="flex items-start gap-2">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -89,6 +99,18 @@ export function Recommendations({ items, contexts, db, hasCollection, hasContext
             <li>
               <strong className="text-ink">Encaje:</strong> cuánto encaja, según nuestra estimación, con el clima, el momento o el
               estilo que elegiste.
+            </li>
+            <li>
+              <strong className="text-ink">Afinidad de acordes:</strong> la misma comparación, pero solo con los acordes.
+            </li>
+            <li>
+              <strong className="text-ink">Índice de aceptación:</strong> estimación de qué tan fácil es que guste a mucha gente.
+              Con «Compra segura» activada pesa un 15 % del orden; desactivada, nada.
+            </li>
+            <li>
+              <strong className="text-ink">Orden:</strong> 65 % afinidad, 20 % confianza en la valoración (ajustada por número de
+              votos) y 15 % aceptación con «Compra segura»; 75 % y 25 % sin ella. El control de joyas ocultas le quita peso a la
+              confianza, y al final se evita repetir perfumes casi iguales.
             </li>
             <li>
               <strong className="text-ink">Calificación:</strong> la media que publica la comunidad Parfumo, en su escala original (0 a{' '}
@@ -117,10 +139,14 @@ export function Recommendations({ items, contexts, db, hasCollection, hasContext
                   rank={from + n}
                   ctx={contexts.get(r.perfume.id)}
                   pyramid={pyramidOf(r.perfume, db)}
+                  metrics={metrics.get(r.perfume.id)}
                   ratingScale={db.ratingScale}
                   hasCollection={hasCollection}
                   shown={shownId === r.perfume.id}
+                  pinned={pinned.has(r.perfume.id)}
                   onShow={onShow}
+                  onOpen={props.onOpen}
+                  onTogglePin={props.onTogglePin}
                 />
               </li>
             ))}

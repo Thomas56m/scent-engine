@@ -17,7 +17,7 @@ interface Props {
 type Errors = Partial<Record<DraftField, string>>
 
 const input =
-  'w-full rounded-2xl border border-line-strong bg-canvas px-4 py-3 text-base text-ink placeholder:text-muted transition-colors focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-accent aria-[invalid=true]:border-danger'
+  'w-full rounded-2xl border border-line-strong bg-canvas px-4 py-3 text-base text-ink placeholder:text-muted transition-colors focus:border-accent aria-[invalid=true]:border-danger'
 
 const FIELD_ORDER: DraftField[] = ['name', 'brand', 'accords', 'notes']
 

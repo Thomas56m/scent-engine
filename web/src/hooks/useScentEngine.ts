@@ -1,11 +1,12 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { results } from '../config/siteConfig'
+import { comparatorCopy, results } from '../config/siteConfig'
 import { backupFileName, createBackup, downloadBlob, type Backup } from '../lib/backup'
 import { buildContextIndex, type ContextProfile } from '../lib/context'
 import { customKey, customToPerfume, MAX_CUSTOM, type CustomFragrance } from '../lib/custom'
 import { loadDb, type DbState } from '../lib/db'
 import { measure } from '../lib/measure'
 import { prepare, rank, type Recommendation } from '../lib/engine'
+import { buildMetricsIndex, catalogStats, type MetricsIndex } from '../lib/metrics'
 import { DEFAULT_PREFERENCES, MAX_COLLECTION, type Preferences } from '../lib/prefs'
 import type { Perfume } from '../lib/schema'
 import {
@@ -35,6 +36,8 @@ export function useScentEngine() {
   const [prefs, setPrefs] = useState<Preferences>(loadPreferences)
   const [noticeAck, setNoticeAck] = useState(loadNoticeAck)
   const [custom, setCustom] = useState<CustomFragrance[]>(loadCustom)
+  // Fragancias fijadas en el comparador (máx. 3). Estado de la vista: no se persiste.
+  const [pins, setPins] = useState<string[]>([])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -65,6 +68,18 @@ export function useScentEngine() {
     for (const [id, ctx] of buildContextIndex(customPerfumes, vocab)) merged.set(id, ctx)
     return merged
   }, [catalogContexts, customPerfumes, vocab])
+  // Métricas con procedencia (C bayesiana, aceptación, duración, estela…). Se calculan una vez.
+  const stats = useMemo(() => catalogStats(perfumes), [perfumes])
+  const catalogMetrics = useMemo(
+    () => (db ? buildMetricsIndex(perfumes, catalogContexts, db, stats) : new Map()) as MetricsIndex,
+    [db, perfumes, catalogContexts, stats],
+  )
+  const metrics = useMemo((): MetricsIndex => {
+    if (!db || customPerfumes.length === 0) return catalogMetrics
+    const merged = new Map(catalogMetrics)
+    for (const [id, m] of buildMetricsIndex(customPerfumes, contexts, db, stats)) merged.set(id, m)
+    return merged
+  }, [db, catalogMetrics, customPerfumes, contexts, stats])
   const byId = useMemo(() => {
     if (customPerfumes.length === 0) return catalogById
     const merged = new Map(catalogById)
@@ -96,18 +111,42 @@ export function useScentEngine() {
       deferredPrefs.blacklist.map((t) => termIndex.get(t)).filter((i): i is number => i !== undefined),
     )
     const { value: items, ms } = measure(() =>
-      rank(prepared, contexts, {
+      rank(prepared, contexts, metrics, {
         k: results.max,
         poolSize: results.poolSize,
         novelty: deferredPrefs.novelty,
         hiddenGems: deferredPrefs.hiddenGems,
+        massAppeal: deferredPrefs.massAppeal,
         context: { season: deferredPrefs.season, time: deferredPrefs.time, style: deferredPrefs.style },
         excluded,
       }),
     )
     // Tiempo real de este equipo, para la métrica del hero (solo si hubo algo que calcular).
     return { items, ms: items.length > 0 ? ms : null }
-  }, [prepared, contexts, deferredPrefs, termIndex])
+  }, [prepared, contexts, metrics, deferredPrefs, termIndex])
+
+  /** Afinidad de cada candidato con la colección (para ordenar el explorador por relevancia). */
+  const affinityById = useMemo(
+    () => new Map(prepared.collectionSize > 0 ? prepared.items.map((c) => [c.perfume.id, c.affinity]) : []),
+    [prepared],
+  )
+  const accordAffinityById = useMemo(
+    () => new Map(prepared.items.filter((c) => c.accordAffinity !== null).map((c) => [c.perfume.id, c.accordAffinity as number])),
+    [prepared],
+  )
+
+  /** Fija o quita una fragancia del comparador. Devuelve false si ya hay 3 fijadas. */
+  const togglePin = useCallback(
+    (id: string): boolean => {
+      if (!pins.includes(id) && pins.length >= comparatorCopy.max) return false
+      setPins((list) =>
+        list.includes(id) ? list.filter((x) => x !== id) : list.length >= comparatorCopy.max ? list : [...list, id],
+      )
+      return true
+    },
+    [pins],
+  )
+  const clearPins = useCallback(() => setPins([]), [])
 
   const toggle = useCallback((id: string) => {
     setCollection((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= MAX_COLLECTION ? c : [...c, id]))
@@ -129,7 +168,10 @@ export function useScentEngine() {
     [custom],
   )
 
-  const removeCustom = useCallback((id: string) => setCustom((list) => list.filter((c) => c.id !== id)), [])
+  const removeCustom = useCallback((id: string) => {
+    setCustom((list) => list.filter((c) => c.id !== id))
+    setPins((list) => list.filter((x) => x !== id))
+  }, [])
 
   const exportBackup = useCallback(
     () => downloadBlob(createBackup(collection, prefs, custom), backupFileName()),
@@ -174,6 +216,7 @@ export function useScentEngine() {
     clearAllData()
     setCollection([])
     setCustom([])
+    setPins([])
     setPrefs(DEFAULT_PREFERENCES)
     setNoticeAck(false)
   }, [])
@@ -190,6 +233,12 @@ export function useScentEngine() {
     vocab,
     byId,
     contexts,
+    metrics,
+    affinityById,
+    accordAffinityById,
+    pins,
+    togglePin,
+    clearPins,
     brandCount,
     owned,
     ownedCatalog,

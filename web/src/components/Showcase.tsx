@@ -13,7 +13,13 @@ import { iconButton } from './ui'
 const PerfumeBottle3D = lazy(() => import('./three/PerfumeBottle3D'))
 
 const AUTO_ROTATE = 0.22
-const PARTICLES = 160
+/** Partículas y detalle según el equipo: menos en pantallas pequeñas o táctiles (móviles). */
+const PARTICLES = { high: 160, low: 60 } as const
+const COMPACT_QUERY = '(max-width: 767px), (pointer: coarse)'
+
+function deviceDetail(): 'high' | 'low' {
+  return typeof window !== 'undefined' && window.matchMedia(COMPACT_QUERY).matches ? 'low' : 'high'
+}
 
 interface Props {
   tone: BottleTone
@@ -27,6 +33,8 @@ export function Showcase({ tone, caption, onReturn }: Props) {
   const reduceMotion = useReducedMotion()
   const [webgl] = useState(supportsWebGL2)
   const [failed, setFailed] = useState(false)
+  // Se decide una vez al montar: cambiarlo recrearía la escena WebGL.
+  const [detail] = useState(deviceDetail)
   const bottle = useRef<BottleHandle>(null)
   const onError = useCallback(() => setFailed(true), [])
   const use3D = webgl && !reduceMotion && !failed
@@ -45,7 +53,7 @@ export function Showcase({ tone, caption, onReturn }: Props) {
         {use3D ? (
           <ErrorBoundary fallback={fallback} onError={onError}>
             <Suspense fallback={fallback}>
-              <PerfumeBottle3D ref={bottle} tone={tone} autoRotate={AUTO_ROTATE} particles={PARTICLES} onError={onError} />
+              <PerfumeBottle3D ref={bottle} tone={tone} autoRotate={AUTO_ROTATE} particles={PARTICLES[detail]} detail={detail} onError={onError} />
             </Suspense>
           </ErrorBoundary>
         ) : (

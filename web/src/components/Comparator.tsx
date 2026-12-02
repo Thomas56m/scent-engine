@@ -30,7 +30,7 @@ interface Props {
   ownedProfiles: readonly ContextProfile[]
   recommendations: readonly Recommendation[]
   contexts: ContextIndex
-  db: Pick<PerfumeDb, 'vocab' | 'weights' | 'weightScale' | 'ratingScale'>
+  db: Pick<PerfumeDb, 'vocab' | 'ratingScale'>
   selection: BottleSelection
   onShow: (selection: Exclude<BottleSelection, null>) => void
 }

@@ -23,6 +23,8 @@ export const PreferencesSchema = z.strictObject({
   style: z.enum(STYLES).nullable(),
   novelty: z.number().min(0).max(1),
   hiddenGems: z.number().min(0).max(1),
+  /** «Compra segura». Opcional al leer: las preferencias y respaldos anteriores no lo traen. */
+  massAppeal: z.boolean().default(false),
   blacklist: z
     .array(VocabTermSchema)
     .max(MAX_BLACKLIST)
@@ -37,5 +39,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   style: null,
   novelty: 0.4,
   hiddenGems: 0.6,
+  massAppeal: false,
   blacklist: [],
 }

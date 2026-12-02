@@ -13,12 +13,12 @@ hacia los mismos superventas.
 
 **Demo en vivo:** <https://scent-engine.pages.dev>
 
-![Hero de Scent Engine: el titular «Tu próxima fragancia» sobre un frasco de perfume 3D con líquido ámbar, atomizador de metal cepillado y la palabra «Esencia» en tipografía gigante al fondo](docs/screenshots/hero-3d.webp)
+![Pestaña Descubrir de Scent Engine: a la izquierda el titular «Tu próxima fragancia», el texto de entrada y el interruptor «Compra segura»; a la derecha un frasco de perfume 3D con líquido ámbar, atomizador de metal cepillado y la palabra «Esencia» en tipografía gigante al fondo](docs/screenshots/hero-3d.webp)
 
 <table>
   <tr>
-    <td width="62%"><img src="docs/screenshots/comparator.webp" alt="Comparador de tres columnas: tu perfil actual, la mejor coincidencia y una joya oculta, con barras de acordes de colores, similitud, novedad, calificación de la comunidad y pirámide olfativa"></td>
-    <td width="38%"><img src="docs/screenshots/mobile-390.webp" alt="Vista móvil de 390 px con el titular y el frasco 3D ocupando el ancho de la pantalla"></td>
+    <td width="62%"><img src="docs/screenshots/comparator.webp" alt="Comparador de tres fragancias fijadas (Khamrah Dukhan, Shaghaf Oud Elixir y Sauvage Parfum) con segmento, posicionamiento orientativo, duración, estela, índice de aceptación y confianza, cada dato con su procedencia, más barras de acordes y pirámide olfativa"></td>
+    <td width="38%"><img src="docs/screenshots/mobile-390.webp" alt="Vista móvil de 390 px: las cuatro pestañas en dos filas, el titular, el texto de entrada y el interruptor «Compra segura»"></td>
   </tr>
   <tr>
     <td>Comparador: tu perfil frente a la mejor coincidencia y una joya oculta.</td>
@@ -45,12 +45,14 @@ redundancia.
 
 | Base de datos generada | |
 | --- | --- |
-| Perfumes vectorizados | 11 207: 11 205 de Parfumo con al menos 30 votos y 2 suplementos curados |
-| Notas olfativas únicas | 2 771 |
+| Perfumes vectorizados | 15 071: 15 062 de Parfumo con al menos 15 votos y 9 suplementos curados |
+| Notas olfativas únicas | 3 048 |
 | Acordes | 21 |
-| Marcas | 885 |
-| Valores no nulos | 144 061 (12,9 por perfume) |
-| Tamaño de `perfumes_db.json` | 1,75 MB (límite del pipeline: 2,5 MB) |
+| Marcas | 989 |
+| Valores no nulos | 190 800 (12,7 por perfume) |
+| Segmento por casa | 7 361 nicho · 6 592 diseñador · 867 clásicos · 251 árabes |
+| Posicionamiento orientativo | 6 813 `$$` · 3 534 `$` · 2 096 `$$$` · 2 628 sin datos (casa sin clasificar) |
+| Tamaño de `perfumes_db.json` | 2,22 MB (límite del pipeline: 2,5 MB) |
 
 ## Arquitectura
 
@@ -59,15 +61,15 @@ flowchart LR
     A[(Parquet de Hugging Face<br/>Parfumo · 42 095 registros)] --> B
 
     subgraph P["/pipeline · Python (offline)"]
-        B[Limpieza y minimización<br/>pandas] --> C[Ponderación piramidal<br/>+ acordes]
-        C --> D[Vectorización dispersa<br/>scikit-learn]
+        B[Limpieza y minimización<br/>pandas] --> C[Capa de cada nota<br/>+ rango de acordes]
+        C --> D[Segmento y posicionamiento<br/>por casa · houses.json]
         D --> E[Codificación compacta<br/>diccionarios + tuplas]
     end
 
-    E --> F[/perfumes_db.json<br/>1,75 MB/]
+    E --> F[/perfumes_db.json<br/>2,22 MB/]
 
     subgraph W["/web · navegador del usuario"]
-        G[Validación con zod<br/>+ normalización L2<br/>+ popularidad log] --> H[Motor matemático<br/>coseno · penalización · MMR]
+        G[Validación con zod<br/>+ TF-IDF por capas<br/>+ popularidad log] --> H[Motor matemático<br/>afinidad · bayesiana · aceptación · MMR]
         H --> I[UI React]
         I <--> J[(localStorage)]
     end
@@ -76,34 +78,50 @@ flowchart LR
     W -.build estático.-> K[Cloudflare Pages<br/>CDN + cabeceras de seguridad]
 ```
 
-El trabajo pesado (limpiar los 42 095 registros y vectorizarlos) ocurre una sola vez, fuera de línea.
-El resultado es un JSON estático y compacto. Las marcas y concentraciones van en diccionarios, y cada
-perfume es una tupla posicional que guarda solo los índices de las notas que tiene y su peso entero
-(peso × 100):
+El trabajo pesado (limpiar los 42 095 registros, asignar capas y clasificar las casas) ocurre una sola
+vez, fuera de línea. El resultado es un JSON estático y compacto. Las marcas, concentraciones,
+segmentos y posicionamientos van en diccionarios, y cada perfume es una tupla posicional.
 
-El formato va por la versión 3 del esquema. Cada perfume es una tupla:
+El formato va por la **versión 4** del esquema (`version: 4`). Cada perfume es una tupla:
 
 ```jsonc
-// [id, nombre, marca, concentración, año, rating (0-10), votos, índices del vocabulario, pesos]
-["9ky42shb", "Million", 695, 60, 2008, 6.7, 2633,
- [9, 13, 17, 18, 19, 84, 627, 1474, 1938, 2129, 2196],
- [48, 64, 72, 80, 56, 140, 100, 140, 60, 60, 100]]
+// [id, nombre, marca, concentración, año, rating (0-10), votos,
+//  índices del vocabulario, códigos de capa, segmento, posicionamiento | null, base de la clasificación]
+["13n1wu02", "Joop! Homme", 552, 73, 1989, 6.9, 2732,
+ [9, 13, 17, 18, 19, 249, 687, 1286, …],
+ [14, 11, 13, 10, 12, 1, 2, 2, …],
+ 3, 0, 0]
 ```
 
-Aquí `140` corresponde a notas de fondo (ámbar, cuero), `100` a notas de corazón, `60` a notas de
-salida y `48`–`80` a los cinco acordes principales según su posición. `90` marca notas sin capa
-conocida (ver *Catálogo suplementario*), que la pirámide no muestra. El campo `supplements` lista los
-IDs de los suplementos curados.
+Los **códigos de capa** (`layerCodes`) dicen de dónde sale cada término: `1` salida, `2` corazón,
+`3` fondo, `4` nota sin capa conocida (`otherNotes` de un suplemento o notas de una fragancia
+personalizada) y `10 + r` para el acorde en la posición `r` de la lista de la fuente (hasta `39`). Si
+una nota figura en varias capas, se queda la más profunda. El archivo ya no lleva pesos: el navegador
+calcula el TF-IDF a partir de estos códigos (ver *El algoritmo*).
 
-El navegador descarga ese archivo, lo valida con zod, normaliza cada vector (L2), calcula la
-popularidad y hace todos los cálculos localmente. Medido con Node 24 en un portátil Apple Silicon,
-validar y cargar los 11 207 perfumes toma unos 40 ms y calcular las 120 recomendaciones que se
-paginan, unos 13 ms.
+`segment` indexa `segments` (`designer`, `niche`, `arab`, `classic`), `tier` indexa `tiers`
+(`accessible`, `mid_range`, `luxury_niche`) o es `null`, y la base (`bases`) dice si la clasificación
+viene de la lista de casas (`house`), de un ajuste a mano en `supplements.json` (`manual`) o de una
+heurística para casas sin clasificar (`heuristic`). Además:
 
-Como cada peso de nota identifica su capa, la interfaz también reconstruye la pirámide olfativa de
-cada perfume (salida, corazón y fondo) sin cambiar el formato del archivo
-([`web/src/lib/pyramid.ts`](web/src/lib/pyramid.ts)). Si una nota figura en varias capas, el
-pipeline conserva el peso mayor, así que aparece en la más profunda.
+- `minVotes` registra el umbral de votos usado (15).
+- `supplements.ids` lista los suplementos curados.
+- `creatorPicks` guarda etiquetas curadas de creadores (`[id, creador, etiqueta]`) **sin URLs**. Hoy la
+  lista está vacía a propósito: solo se llena con reseñas comprobadas a mano.
+
+El esquema zod ([`web/src/lib/schema.ts`](web/src/lib/schema.ts)) comprueba la coherencia entre
+códigos y términos (un acorde nunca lleva código de nota y viceversa), que cada suplemento exista con
+rating nulo y 0 votos y que cada etiqueta de creador apunte a un perfume existente. Los IDs se derivan
+del nombre con la misma limpieza que en la versión 3, así que las colecciones guardadas siguen
+funcionando: los 11 207 IDs anteriores están todos en el nuevo catálogo.
+
+El navegador descarga el archivo, lo valida con zod, construye los vectores y hace todos los cálculos
+localmente. En Chromium 148 sobre un portátil Apple Silicon, descargar y parsear los 15 071 perfumes
+toma unos 20 ms y calcular las 120 recomendaciones que se paginan, unos 12 ms (mediana de 8 medidas).
+
+La interfaz reconstruye la pirámide olfativa de cada perfume (salida, corazón y fondo) directamente de
+los códigos ([`web/src/lib/pyramid.ts`](web/src/lib/pyramid.ts)). Si a una ficha le faltan capas, se
+marca como «Datos parciales».
 
 ### Front-end modular
 
@@ -114,6 +132,7 @@ escena 3D:
 flowchart TB
     subgraph CFG["src/config · lo editable"]
         SC[siteConfig.ts<br/>textos, métricas, tamaños, legales]
+        EC[engineConfig.ts<br/>pesos y constantes del motor]
         OP[olfactoryPalette.ts<br/>acordes, climas y estilos → atmósfera]
     end
     subgraph HK["src/hooks · estado"]
@@ -121,9 +140,11 @@ flowchart TB
         BT[useBottleTone<br/>qué color toma el frasco]
     end
     subgraph UI["src/components"]
-        APP[App.tsx] --> SH[Showcase.tsx]
-        APP --> CMP[Comparator.tsx]
+        APP[App.tsx<br/>4 pestañas] --> SH[Showcase.tsx]
         APP --> REC[Recommendations.tsx]
+        APP --> EXP[Explorer.tsx]
+        APP --> PIN[PinnedComparator.tsx<br/>+ Comparator.tsx]
+        APP --> DD[DetailDrawer.tsx]
         SH -->|React.lazy si hay WebGL 2| P3[three/PerfumeBottle3D.tsx]
         SH -->|sin WebGL o movimiento reducido| FB[three/BottleFallback.tsx]
         P3 --> BS[three/bottleScene.ts<br/>escena procedural]
@@ -132,11 +153,13 @@ flowchart TB
     BT --> SH
     OP --> BT
     SC --> UI
-    LIB[src/lib<br/>engine, context, pyramid, schema, storage] --> SE
+    LIB[src/lib<br/>engine, metrics, explore, context, pyramid, schema, storage] --> SE
+    EC --> LIB
 ```
 
 - **`src/config/`** guarda lo que se cambia sin tocar la lógica: los textos de la interfaz, las cifras
-  del hero, el tamaño de página, los títulos de los documentos legales y la paleta olfativa.
+  del hero, el tamaño de página, los títulos de los documentos legales, la paleta olfativa y, en
+  `engineConfig.ts`, todos los pesos y constantes del motor (las fórmulas de abajo los citan).
 - **`src/hooks/useScentEngine.ts`** concentra el estado (catálogo, colección, filtros y aviso leído) y
   el cálculo de recomendaciones; mide cuánto tarda `rank` para la cifra del hero. **`useBottleTone`**
   decide el color del frasco con este orden: el perfume que elegiste, tu perfil (si lo pediste desde
@@ -151,17 +174,25 @@ flowchart TB
 
 ### Catálogo suplementario
 
-El dataset de Parfumo llega hasta 2024 y el pipeline descarta lo que tiene menos de 30 votos. Para
-cubrir algunos huecos, [`pipeline/data/supplements.json`](pipeline/data/supplements.json) añade
-perfumes a mano. Hoy son dos:
+El dataset de Parfumo llega hasta 2024 y el pipeline descarta lo que tiene menos de 15 votos (antes
+eran 30; bajar el umbral recuperó unos 3 860 perfumes). Para cubrir algunos huecos,
+[`pipeline/data/supplements.json`](pipeline/data/supplements.json) añade perfumes a mano. Hoy son
+nueve:
 
 | Perfume | Por qué |
 | --- | --- |
 | Rasasi Hawas Malibu (2025) | Salió después del dataset. |
 | Rasasi Hawas for Him (2015) | Está en el dataset de Parfumo, pero sin votos, así que el filtro de confianza lo descarta. En el catálogo sí está Hawas Ice (2023). |
+| Lattafa Khamrah Dukhan (2025) y Asad Bourbon (2025) | Salieron después del dataset. |
+| French Avenue Liquid Brun (2024) y Afnan 9PM Rebel (2024) | Salieron después del dataset. |
+| YSL MYSLF Le Parfum (2024), Prada Paradigme (2025) y Kilian Old Fashioned (2024) | Salieron después del dataset. |
 
 Cada entrada lleva marca, nombre, año, concentración, acordes (en orden de importancia y dentro de los
 21 de Parfumo) y notas por capa, con al menos una fuente pública. Nunca calificaciones ni votos.
+Si ninguna fuente pública consultable publica los acordes, la entrada lleva
+`"accordsFrom": "notes"`: los acordes se dedujeron de las notas, y así queda registrado. Las claves
+opcionales `segment` y `positioningTier` corrigen a mano la clasificación de la casa (la base pasa a
+`manual`).
 [`pipeline/supplements.py`](pipeline/supplements.py) valida el archivo de forma estricta: rechaza
 claves desconocidas, acordes fuera del vocabulario, notas repetidas, fuentes que no sean `https` y
 entradas que ya estén en el catálogo de Parfumo. Si algo falla, el build se detiene. Las fuentes se
@@ -170,7 +201,33 @@ quedan en ese archivo: `perfumes_db.json` no lleva URLs.
 En la web, los suplementos salen con el rótulo «Suplemento curado · sin votos de Parfumo», en lugar de
 la calificación. Para la popularidad reciben la mediana del catálogo: no tienen votos, pero eso no los
 convierte en «joyas ocultas», así que ni se premian ni se castigan, y nunca aparecen como *Joya oculta*
-en el comparador ni con la etiqueta «Poco conocido».
+en el comparador ni con la etiqueta «Poco conocido». En la puntuación reciben la confianza neutra
+$C_0 = 0.5$: no se les inventa una calificación.
+
+### Segmento y posicionamiento por casa
+
+[`pipeline/data/houses.json`](pipeline/data/houses.json) agrupa unas 330 casas por segmento
+(diseñador, nicho, árabe) y posicionamiento (`$` accesible, `$$` gama media, `$$$` lujo o nicho), y
+[`pipeline/houses.py`](pipeline/houses.py) clasifica cada perfume:
+
+- La casa se busca por su nombre sin tildes y sin la parte en árabe (`Lattafa / لطافة` → `lattafa`).
+- Las líneas exclusivas (*Privé*, *Les Exclusifs*, *L'Art et la Matière*…) suben a `$$$`; los formatos
+  ligeros (*body spray*, *hair mist*, *after shave*) bajan un escalón.
+- Fuera de las casas árabes, lo lanzado antes de 1990 se marca como «clásico».
+- Una casa que no está en la lista recibe segmento estimado (árabe si el nombre lo sugiere, nicho si
+  no), posicionamiento `null` y base `heuristic`. La interfaz lo rotula «estimado» o «Sin datos».
+
+El posicionamiento se muestra **siempre** con el texto «Posicionamiento orientativo por casa (no
+constituye precio ni oferta comercial)» (Ley 1480 de 2011). No es un precio: Scent Engine no muestra
+precios ni enlaces de compra.
+
+### Etiquetas de creadores
+
+[`pipeline/data/creator_picks.json`](pipeline/data/creator_picks.json) admite etiquetas curadas del
+tipo «Reseñado en video por Gus Fragrance», cada una con una fuente `https` comprobada a mano y
+validada por [`pipeline/creator_picks.py`](pipeline/creator_picks.py). La URL nunca se exporta. Hoy el
+archivo está vacío: no se añade ninguna etiqueta sin haber visto la reseña. Ni el pipeline ni la web
+descargan nada de TikTok, YouTube u otros sitios.
 
 ### Fragancias personalizadas y propuestas vía GitHub
 
@@ -198,51 +255,147 @@ hasta que alguien lo revisa a mano, busca una fuente pública, coloca las notas 
 
 ## El algoritmo
 
-### 1. Ponderación piramidal de notas
+Todas las constantes están en
+[`web/src/config/engineConfig.ts`](web/src/config/engineConfig.ts).
+
+### 1. TF-IDF por capas de la pirámide
 
 Un perfume se describe por su pirámide olfativa. Las notas de salida se evaporan en minutos y las de
-fondo duran horas, así que el fondo define mejor el carácter del perfume. Cada nota $t$ recibe un
-peso según su nivel $\ell$:
+fondo duran horas, así que el fondo define mejor el carácter del perfume. Además, una nota rara
+(*oud*, *ambergris*) dice más que una omnipresente (*musk*, *bergamot*). Cada término $t$ del perfume
+$p$ recibe:
 
 $$
-x_{p,t} = \max_{\ell \,:\, t \in \ell(p)} w_\ell, \qquad
-w_{\text{salida}} = 0.6,\quad w_{\text{corazón}} = 1.0,\quad w_{\text{fondo}} = 1.4
-$$
-
-Los acordes principales se añaden con peso decreciente según su posición
-($0.8 \cdot \max(0.2,\ 1 - 0.1\,r)$). Al cargar el archivo, cada vector se normaliza:
-$\mathbf{v}_p = \mathbf{x}_p / \lVert \mathbf{x}_p \rVert_2$.
-
-### 2. Perfil del usuario y afinidad
-
-El perfil es el centroide normalizado de la colección $C$:
-
-$$
-\mathbf{u} = \frac{\sum_{c \in C} \mathbf{v}_c}{\left\lVert \sum_{c \in C} \mathbf{v}_c \right\rVert_2},
+\operatorname{IDF}(t) = \ln\frac{N + 1}{\operatorname{df}(t) + 1} + 1,
 \qquad
-\operatorname{sim}(p) = \cos(\mathbf{u}, \mathbf{v}_p)
+x_{p,t} = \lambda_{\text{capa}(t)} \cdot \operatorname{IDF}(t) \cdot \rho(t)
 $$
 
-### 3. Amortiguación logarítmica de la popularidad (clásicos ↔ joyas ocultas)
+$$
+\lambda_{\text{salida}} = 0.85,\quad \lambda_{\text{corazón}} = 1.15,\quad \lambda_{\text{fondo}} = 1.35,\quad
+\lambda_{\text{sin capa}} = 1.0,\quad \lambda_{\text{acorde}} = 1.20
+$$
 
-La popularidad entra en escala logarítmica, normalizada a $[0, 1]$. El control deslizante
-*Clásicos ↔ Joyas ocultas* ($h \in [0, 1]$, con 0,5 neutro) decide hacia dónde empuja:
+$N$ es el número de perfumes del catálogo y $\operatorname{df}(t)$, cuántos tienen el término. Para los
+acordes, $\rho = \max(0.2,\ 1 - 0.1\,r)$ según su posición $r$ en la lista de la fuente; para las notas,
+$\rho = 1$. Cada vector se normaliza: $\mathbf{v}_p = \mathbf{x}_p / \lVert \mathbf{x}_p \rVert_2$.
+
+### 2. Afinidad re-normalizada por capas disponibles (A)
+
+El perfil de la colección $C$ se guarda por capas. Muchas fichas no traen las tres capas, y una
+pirámide incompleta no debería castigarse por lo que la fuente no publicó. Por eso, para cada
+candidato $p$ el perfil se **restringe a las capas que $p$ sí tiene** ($L(p)$; las notas con capa y
+las notas sin capa se comparan entre sí) antes de calcular el coseno:
+
+$$
+\mathbf{u}_{L(p)} = \sum_{c \in C} \mathbf{v}_c\big|_{L(p)},
+\qquad
+A(p) = \frac{\mathbf{u}_{L(p)} \cdot \mathbf{v}_p}{\lVert \mathbf{u}_{L(p)} \rVert\,\lVert \mathbf{v}_p \rVert} \in [0, 1]
+$$
+
+La **Afinidad de acordes** es el mismo coseno, restringido a los acordes. Las **Notas en común** son
+las notas del candidato que aparecen en algún perfume de tu colección: un dato observado, no estimado.
+
+Con filtros de clima, momento o estilo, la relevancia mezcla afinidad y encaje (ver *Filtros
+contextuales*): $R(p) = 0.6\,A(p) + 0.4\,\overline{\operatorname{fit}}(p)$. Sin colección, $R$ es
+solo el encaje.
+
+### 3. Confianza bayesiana en la valoración (C)
+
+Una media de 9/10 con 15 votos no vale lo mismo que una de 8/10 con 2 000. Con $v$ votos, media $r$,
+media del catálogo $\mu$ y $m = 40$ votos «imaginarios»:
+
+$$
+B(p) = \frac{v\,r + m\,\mu}{v + m},
+\qquad
+C(p) = \operatorname{clamp}_{[0,1]}\!\left(\frac{B(p) - B_{p05}}{B_{p95} - B_{p05}}\right)
+$$
+
+$B_{p05}$ y $B_{p95}$ son los percentiles 5 y 95 de $B$ en el catálogo. Los suplementos curados y las
+fragancias sin votos reciben $C_0 = 0.5$, con procedencia «estimado»: ni se premian ni se hunden, y no
+se les inventa una calificación.
+
+### 4. Índice de aceptación (M)
+
+Estima qué tan fácil es que un perfume guste a mucha gente. **No mide cumplidos reales**, porque la
+fuente no trae ese dato. Mezcla tres componentes y re-normaliza los pesos sobre los que existan:
+
+$$
+M(p) = \frac{\sum_k w_k\,M_k(p)}{\sum_k w_k},
+\qquad k \in \{\text{consenso},\ \text{versatilidad},\ \text{agrado}\},
+\qquad w = (0.45,\ 0.25,\ 0.30)
+$$
+
+- **Consenso** (solo con votos): $0.6\,C(p) + 0.4\,\pi_p$, con $\pi_p$ la popularidad logarítmica.
+- **Versatilidad**: media de la entropía normalizada de las afinidades estimadas por estación y por
+  momento del día, $H = -\sum_i q_i \ln q_i / \ln n$. Un perfume que encaja en todo puntúa alto.
+- **Agrado de los acordes**: media ponderada de una tabla revisable de agrado general por acorde
+  (fresco 0,90, cítrico 0,88, dulce 0,82… animal 0,25). Ningún acorde vale cero, así que una
+  composición con oud se valora en proporción en vez de quedar vetada.
+
+Sin acordes, el índice queda en «Sin datos».
+
+### 5. Puntuación compuesta, «Compra segura» y joyas ocultas
+
+$$
+S(p) = w_a\,\hat R(p) + w_c\,C(p) + w_m\,M(p),
+\qquad \hat R(p) = \frac{R(p)}{\max_{q} R(q)}
+$$
+
+| Modo | $w_a$ | $w_c$ | $w_m$ |
+| --- | --- | --- | --- |
+| «Compra segura» activada | 0,65 | 0,20 | 0,15 |
+| «Compra segura» desactivada (por defecto) | 0,75 | 0,25 | 0 |
+
+El control *Clásicos ↔ Joyas ocultas* ($h \in [0, 1]$) baja la confianza de forma continua y le pasa a
+la afinidad lo que pierde, así que los pesos siempre suman 1:
+
+$$
+w_c' = w_c\,(1 - 0.8\,h), \qquad w_a' = w_a + (w_c - w_c')
+$$
+
+Después se aplica la inclinación de popularidad en escala logarítmica, con $\kappa = 1.0$:
 
 $$
 \pi_p = \frac{\ln(1 + n_p)}{\ln(1 + n_{\max})},
 \qquad
-\operatorname{score}(p) = \operatorname{rel}(p)\cdot e^{\kappa\,(1 - 2h)\,\pi_p},
-\quad \kappa = 1.5
+S(p) \leftarrow S(p)\cdot e^{\kappa\,(1 - 2h)\,\pi_p}
 $$
 
-Con votos en escala lineal, el perfume más votado del dataset (2 732 votos) pesaría 91 veces más que
-uno con 30. En escala logarítmica la diferencia máxima entre ambos extremos del control es de
-$e^{1.5 \cdot 0.57} \approx 2.4$ veces, así que la afinidad sigue mandando. Con una colección de
-prueba (Black Opium, Shalimar y La Vie est Belle), el promedio de votos de las diez recomendaciones
-pasa de 1 209 con $h = 0$ a 40 con $h = 1$. El valor por defecto ($h = 0.6$) equivale a la
-penalización suave de la versión anterior. El pipeline exige además un mínimo de 30 votos.
+Con $h = 0.5$ la inclinación es neutra; hacia 0 favorece los clásicos muy votados y hacia 1 las joyas
+con pocos votos, sin que la afinidad deje de mandar. Al final vienen el filtro de novedad y la
+diversidad (MMR) de la sección 8.
 
-### 4. Nivel de Novedad: filtro anti-redundancia por similitud de coseno
+### 6. Duración y estela estimadas
+
+La fuente no trae votos de duración ni de estela, así que **siempre son estimaciones**. Con la
+intensidad de la concentración $k$ (reglas por expresión regular: extrait 0,92, EdP 0,70, EdT 0,50,
+colonia 0,30, *body mist* 0,18…), la tenacidad $\bar t$ y la proyección $\bar s$ medias de sus
+acordes, y la proporción de notas de fondo $b$:
+
+$$
+\text{Duración} = 0.55\,k + 0.45\,\big(0.7\,\bar t + 0.3\,b\big),
+\qquad
+\text{Estela} = 0.55\,k + 0.45\,\bar s
+$$
+
+Si falta la concentración, cuenta solo la composición. Si faltan a la vez la concentración y la
+pirámide, el resultado es «Sin datos». En pantalla llevan, además del valor, una palabra (*Corta*,
+*Moderada*, *Larga*, *Muy larga*; *Cercana a la piel*, *Moderada*, *Notable*, *Intensa*).
+
+### 7. Procedencia de cada dato
+
+Cada campo analítico lleva uno de tres estados, con icono y texto (nunca solo color):
+
+| Estado | Significa | Ejemplos |
+| --- | --- | --- |
+| `observed` · «Dato de la fuente» | Lo publica Parfumo o la ficha del perfume. | Pirámide (completa o parcial), confianza bayesiana con votos. |
+| `estimated` · «Estimado» | Lo calcula Scent Engine a partir de otros datos. | Duración, estela, índice de aceptación, posicionamiento, $C_0$ sin votos. |
+| `insufficient_data` · «Sin datos» | No hay con qué calcularlo, así que no se inventa. | Duración sin concentración ni pirámide, posicionamiento de una casa sin clasificar. |
+
+La pirámide es `observed` con 1 a 3 capas; con menos de 3 se marca «Datos parciales».
+
+### 8. Nivel de Novedad: filtro anti-redundancia por similitud de coseno
 
 Un candidato se descarta si es casi un duplicado de algo que ya tienes, y se penaliza de forma suave
 si se acerca al umbral. Ambas cosas dependen del control *Nivel de Novedad* $\nu \in [0, 1]$:
@@ -256,7 +409,7 @@ m_p \ge \tau \Rightarrow \text{descartado}
 $$
 
 $$
-\operatorname{rel}(p) \leftarrow \operatorname{rel}(p)\,\big(1 - 0.5\,\nu\cdot\operatorname{smoothstep}(\tau - 0.3,\ \tau,\ m_p)\big)
+S(p) \leftarrow S(p)\,\big(1 - 0.5\,\nu\cdot\operatorname{smoothstep}(\tau - 0.3,\ \tau,\ m_p)\big)
 $$
 
 Con novedad 0 solo se eliminan los clones casi exactos ($\tau = 0.97$); con novedad 1 se descarta
@@ -267,7 +420,7 @@ Entre los candidatos restantes, la lista final se arma con *Maximal Marginal Rel
 recomendaciones tampoco se parezcan entre sí:
 
 $$
-p^{*} = \arg\max_{p \notin S} \Big[\lambda\,\operatorname{score}(p) - (1 - \lambda)\max_{s \in S}\cos(\mathbf{v}_p, \mathbf{v}_s)\Big],
+p^{*} = \arg\max_{p \notin \mathcal{S}} \Big[\lambda\,S(p) - (1 - \lambda)\max_{s \in \mathcal{S}}\cos(\mathbf{v}_p, \mathbf{v}_s)\Big],
 \qquad \lambda = 0.75
 $$
 
@@ -275,7 +428,7 @@ La app pide 120 resultados a partir de los 480 mejores candidatos. Para que eso 
 similitud máxima de cada candidato con lo ya elegido se actualiza de forma incremental cada vez que se
 elige uno, en lugar de recalcularse desde cero: el costo pasa a ser proporcional a $k \cdot |\text{pool}|$.
 
-### 5. Filtros contextuales: clima, momento del día y estilo
+### 9. Filtros contextuales: clima, momento del día y estilo
 
 El dataset no trae estación ni momento de uso, así que se **estiman** a partir de los cinco acordes
 principales de cada perfume con una tabla de afinidades por acorde
@@ -293,22 +446,23 @@ reales (lo que no encaja se excluye) y, junto con el estilo (*fresco/limpio*, *d
 *amaderado/maduro*, *magnético/nocturno*, *floral/romántico*), aportan al puntaje:
 
 $$
-\operatorname{rel}(p) = 0.6\,\operatorname{sim}(p) + 0.4\,\overline{\operatorname{fit}}(p)
+R(p) = 0.6\,A(p) + 0.4\,\overline{\operatorname{fit}}(p)
 $$
 
 Sin colección, la relevancia es solo el encaje de contexto, así que la app también sirve para
 explorar desde cero. La **lista negra** excluye cualquier perfume que contenga una de las notas o
 acordes elegidos. En la interfaz, todo esto se presenta como estimación, no como dato del fabricante.
 
-### 6. Detector de vacíos del armario olfativo
+### 10. Detector de vacíos del armario olfativo
 
 Con las mismas estimaciones, el panel cuenta cuántos perfumes de tu colección cubren cada clima, cada
 momento del día y cada familia de acordes (una familia está presente si uno de sus acordes figura entre
 los tres primeros del perfume). Cada fila queda como *Vacío* (0), *Escaso* (1) o *Cubierto* (2 o más),
 y el botón *Buscar* aplica el filtro que rellena ese hueco.
 
-La implementación está en [`web/src/lib/engine.ts`](web/src/lib/engine.ts) y
-[`web/src/lib/context.ts`](web/src/lib/context.ts), y el ETL en
+La implementación está en [`web/src/lib/engine.ts`](web/src/lib/engine.ts),
+[`web/src/lib/metrics.ts`](web/src/lib/metrics.ts) y [`web/src/lib/context.ts`](web/src/lib/context.ts),
+con pruebas en `web/src/lib/__tests__/` (`npm test`), y el ETL en
 [`pipeline/build_dataset.py`](pipeline/build_dataset.py).
 
 ## Diseño: escaparate oscuro con frasco 3D
@@ -375,6 +529,27 @@ Nada de *scroll* infinito. Las recomendaciones (hasta 120) se reparten en págin
 
 ## Funciones de la app
 
+La app se organiza en cuatro espacios de trabajo, con pestañas accesibles (`role="tablist"`, flechas,
+Inicio y Fin). Cada pestaña tiene su ancla (`#descubrir`, `#explorar`, `#coleccion`, `#comparador`), y
+las anclas antiguas (`#recomendados`, `#inicio`, `#frasco`) siguen funcionando.
+
+- **Descubrir.** Estudio partido: título y controles a la izquierda (incluido el interruptor
+  **Compra segura**, `role="switch"`), frasco 3D a la derecha, y debajo los filtros y las
+  recomendaciones, de 12 en 12.
+- **Explorador.** Todo el catálogo, sin depender de tu colección: búsqueda con espera (*debounce*),
+  Categoría (Diseñador, Nicho, Árabe, Clásico), Posicionamiento ($, $$, $$$), acordes, notas que debe
+  tener o no, y orden por relevancia, aceptación, valoración o fecha. 12 por página.
+- **Mi colección y vacíos.** Tu armario, el detector de vacíos, el respaldo `.json` y las fragancias
+  personalizadas.
+- **Comparador.** Fija hasta 3 perfumes desde cualquier tarjeta o detalle y compáralos lado a lado
+  (segmento, posicionamiento, comunidad, duración, estela, aceptación, confianza, acordes y pirámide).
+  Debajo sigue el comparador «Cara a cara», que enfrenta tu perfil con tus recomendaciones. Lo fijado
+  no se guarda.
+- **Detalle.** Panel lateral sobre `<dialog>` nativo, con una silueta SVG del frasco según el segmento
+  y teñida por los acordes, métricas con su procedencia, pirámide y enlaces de búsqueda de reseñas en
+  video (Gus Fragrance y El Veritas en TikTok, y YouTube). Los enlaces se arman con `URLSearchParams`,
+  llevan solo el nombre y la marca, se abren en otra pestaña con `rel="noopener noreferrer"`, y la app
+  nunca carga ni copia reseñas.
 - **Mi colección, 100 % local.** Buscador con autocompletado accesible (teclado, sin tildes,
   ordenado por coincidencia y popularidad) para añadir o quitar perfumes. Se guarda en `localStorage`.
 - **Añadir fragancia.** Perfumes que no están en el catálogo, guardados en local y propuestos al
@@ -386,9 +561,9 @@ Nada de *scroll* infinito. Las recomendaciones (hasta 120) se reparten en págin
   formato fijo, sin duplicados ni campos desconocidos) y, si algo falla, se rechaza completo. El
   respaldo exportado guarda solo la fecha, sin la hora.
 - **Recomendaciones paginadas.** Hasta 120 resultados en páginas de 12 (ver *Paginación*).
-- **Frasco 3D y comparador.** Cualquier recomendación, tu perfil o tus filtros se pueden ver en el
-  frasco, que cambia de color según los acordes, y la tabla compara tu perfil con la mejor
-  coincidencia y con una joya oculta.
+- **Frasco 3D.** Cualquier recomendación, tu perfil o tus filtros se pueden ver en el frasco, que
+  cambia de color según los acordes. Se carga diferido, limita la densidad de píxeles a 1,5 y, en
+  pantallas pequeñas o táctiles, usa menos partículas y menos segmentos.
 - **Filtros contextuales**, **Nivel de Novedad**, **Clásicos ↔ Joyas ocultas** y **lista negra**
   (ver arriba). Las preferencias también se guardan en local.
 - **PWA instalable y offline.** Manifiesto, iconos (incluido uno *maskable*) y un service worker que
@@ -503,8 +678,9 @@ es idéntica salvo por la fecha de generación.
 cd web
 npm ci
 npm run dev          # http://localhost:5173
-npm run typecheck    # TypeScript estricto
+npm run typecheck    # TypeScript estricto (app, Vite y pruebas)
 npm run lint
+npm test             # pruebas del motor (Vitest)
 npm run build        # genera web/dist
 npm run preview      # sirve el build de producción
 ```
@@ -544,11 +720,15 @@ El archivo `_headers` se copia a `dist/` automáticamente.
 scent-engine/
 ├── .github/workflows/ci.yml   # typecheck, lint, build y pruebas del pipeline; deploy en push a main
 ├── LICENSE                    # MIT (código)
-├── docs/screenshots/          # capturas del README (versión desplegada)
+├── docs/screenshots/          # capturas del README (Chromium, WebP)
 ├── pipeline/
-│   ├── build_dataset.py       # ETL: Parquet -> vectores dispersos ponderados
+│   ├── build_dataset.py       # ETL: Parquet -> tuplas con códigos de capa (esquema v4)
 │   ├── supplements.py         # validador estricto del catálogo suplementario
+│   ├── houses.py              # segmento y posicionamiento por casa
+│   ├── creator_picks.py       # validador de etiquetas de creadores (sin exportar URLs)
 │   ├── data/supplements.json  # suplementos curados (con fuentes públicas)
+│   ├── data/houses.json       # casas por segmento y posicionamiento
+│   ├── data/creator_picks.json # etiquetas de creadores (vacío hasta revisar reseñas a mano)
 │   ├── tests/                 # pruebas (unittest): validador e integración en el ETL
 │   ├── requirements.txt
 │   └── raw_data/              # datos crudos de Hugging Face (ignorado por Git)
@@ -566,21 +746,31 @@ scent-engine/
         │   ├── Art.tsx        # gráficos SVG propios (monograma, mini pirámide)
         │   ├── Showcase.tsx   # escenario del frasco: 3D diferido o ilustración SVG
         │   ├── three/         # escena procedural (bottleScene.ts), PerfumeBottle3D, respaldo SVG
-        │   ├── Comparator.tsx # perfil vs mejor coincidencia vs joya oculta
+        │   ├── WorkspaceTabs.tsx, workspaceNav.ts  # pestañas accesibles y anclas
+        │   ├── Explorer.tsx, CatalogCard.tsx       # explorador del catálogo
+        │   ├── DetailDrawer.tsx, BottleSilhouette.tsx, Provenance.tsx  # detalle, silueta SVG, procedencia
+        │   ├── PinnedComparator.tsx                # comparador de hasta 3 fragancias fijadas
+        │   ├── MassAppealSwitch.tsx, PerfumeMeta.tsx
+        │   ├── Comparator.tsx # «Cara a cara»: perfil vs mejor coincidencia vs joya oculta
         │   ├── CollectionPanel.tsx, GapPanel.tsx, FiltersPanel.tsx
         │   ├── CustomFragranceDialog.tsx  # modal «Añadir fragancia»
         │   ├── Recommendations.tsx, RecommendationCard.tsx, Pagination.tsx
         │   ├── LegalDialog.tsx, LegalContent.tsx   # modal y textos legales
         │   └── ui.ts          # clases compartidas (píldoras, campos) y scroll accesible
         ├── index.css          # fuentes autoalojadas, tokens de color y movimiento reducido
-        ├── lib/engine.ts      # coseno, novedad, popularidad, contexto, MMR incremental
-        ├── lib/pyramid.ts     # pirámide olfativa a partir de los pesos de cada nota
+        ├── lib/engine.ts      # afinidad por capas, puntuación compuesta, novedad, MMR incremental
+        ├── lib/metrics.ts     # bayesiana, aceptación, duración y estela, con procedencia
+        ├── lib/explore.ts     # filtros y orden del explorador
+        ├── lib/creators.ts    # enlaces de búsqueda de reseñas (URLSearchParams)
+        ├── lib/__tests__/     # pruebas (Vitest)
+        ├── lib/pyramid.ts     # pirámide olfativa a partir de los códigos de capa
+        ├── config/engineConfig.ts     # pesos y constantes del motor
         ├── config/siteConfig.ts       # textos editables, métricas, tamaños de página y metadatos legales
         ├── config/olfactoryPalette.ts # atmósferas de color del frasco según acordes y filtros
         ├── hooks/             # useScentEngine (estado y cálculo), useBottleTone, useReducedMotion
         ├── lib/legal.ts       # anclas de los documentos legales y sus alias
         ├── lib/context.ts     # clima, momento, estilo y familias estimados; detector de vacíos
-        ├── lib/schema.ts      # esquema zod del formato v3 (con suplementos) e hidratación
+        ├── lib/schema.ts      # esquema zod del formato v4 e hidratación (TF-IDF por capas)
         ├── lib/custom.ts      # fragancias personalizadas: esquema zod, vector y enlace de propuesta
         ├── lib/prefs.ts       # esquemas zod de colección y preferencias
         ├── lib/storage.ts     # localStorage validado
@@ -600,6 +790,7 @@ scent-engine/
 - **Tipografías:** Fraunces e Instrument Sans, licencia SIL Open Font License 1.1.
 - **Iconos:** [Lucide](https://lucide.dev/), licencia ISC.
 - **Motor 3D:** [three.js](https://threejs.org/), licencia MIT.
+- **Validación:** [zod](https://zod.dev/), licencia MIT.
 
 Este proyecto no está afiliado a Parfumo ni a ninguna de las marcas mencionadas. Las calificaciones
 se muestran en la escala original de Parfumo (0 a 10).

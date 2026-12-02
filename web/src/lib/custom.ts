@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ACCORD_KEYS, type AccordKey } from './context'
-import type { Perfume, PerfumeDb } from './schema'
+import { buildVector, LAYER_CODES, type Perfume, type PerfumeDb } from './schema'
 
 /**
  * Fragancias personalizadas: perfumes que el usuario tiene y que no están en el catálogo. Se crean en
@@ -13,10 +13,6 @@ export const MAX_CUSTOM = 50
 export const MAX_CUSTOM_ACCORDS = 10
 export const MAX_CUSTOM_NOTES = 20
 const MAX_NOTE_LENGTH = 40
-
-/** Mismos pesos que pipeline/build_dataset.py (ACCORD_DECAY, ACCORD_FLOOR). */
-const ACCORD_DECAY = 0.1
-const ACCORD_FLOOR = 0.2
 
 /** Caracteres invisibles de formato (bidi, ancho cero): pueden disfrazar un nombre. */
 const FORMAT_CHARS = /\p{Cf}/u
@@ -119,30 +115,26 @@ export function customKey(c: Pick<CustomFragrance, 'brand' | 'name'>): string {
 }
 
 /**
- * Convierte una fragancia personalizada en un Perfume del motor. Los acordes pesan igual que en el
- * pipeline (decaen según el orden elegido). Las notas van con el peso «sin capa» (weights.untiered):
- * no sabemos si son de salida, corazón o fondo, así que no aparecen en la pirámide. Las notas que no
- * existen en el vocabulario del catálogo se guardan, pero no cuentan para el cálculo.
+ * Convierte una fragancia personalizada en un Perfume del motor, con los mismos códigos de capa que el
+ * pipeline: los acordes van por posición (el primero que eligió el usuario pesa más) y las notas como
+ * «sin capa» (no sabemos si son de salida, corazón o fondo, así que no aparecen en la pirámide). El peso
+ * TF-IDF usa el IDF del catálogo. Las notas que no existen en el vocabulario se guardan, pero no cuentan.
  */
 export function customToPerfume(
   c: CustomFragrance,
   termIndex: ReadonlyMap<string, number>,
-  db: Pick<PerfumeDb, 'weights' | 'weightScale'>,
+  db: Pick<PerfumeDb, 'idf'>,
 ): Perfume {
   const entries = new Map<number, number>()
   c.accords.forEach((accord, rank) => {
     const idx = termIndex.get(`a:${accord}`)
-    if (idx !== undefined) {
-      entries.set(idx, Math.round(db.weights.accord * Math.max(ACCORD_FLOOR, 1 - ACCORD_DECAY * rank) * db.weightScale))
-    }
+    if (idx !== undefined) entries.set(idx, Math.min(LAYER_CODES.accordMax, LAYER_CODES.accordBase + rank))
   })
   for (const note of c.notes) {
     const idx = termIndex.get(`n:${note}`)
-    if (idx !== undefined && !entries.has(idx)) entries.set(idx, Math.round(db.weights.untiered * db.weightScale))
+    if (idx !== undefined && !entries.has(idx)) entries.set(idx, LAYER_CODES.untiered)
   }
-  const sorted = [...entries.entries()].sort((a, b) => a[0] - b[0])
-  const raw = sorted.map(([, w]) => w)
-  const length = Math.hypot(...raw)
+  const built = buildVector([...entries.keys()], [...entries.values()], db.idf)
   return {
     id: c.id,
     name: c.name,
@@ -153,8 +145,12 @@ export function customToPerfume(
     votes: 0,
     pop: 0,
     origin: 'custom',
-    v: { i: sorted.map(([i]) => i), w: raw.map((w) => (length > 0 ? w / length : 0)) },
-    raw,
+    segment: null,
+    tier: null,
+    classBasis: 'heuristic',
+    v: built.v,
+    codes: built.codes,
+    layers: built.layers,
   }
 }
 

@@ -1,4 +1,5 @@
-import type { Perfume } from './schema'
+import { accordDecay } from '../config/engineConfig'
+import { LAYER_CODES, type Perfume } from './schema'
 
 /**
  * Contexto de uso estimado a partir de los acordes principales de cada perfume.
@@ -166,10 +167,15 @@ export function vocabLabel(term: string): string {
 }
 
 function profileOf(p: Perfume, vocab: readonly string[]): ContextProfile {
+  // El peso relativo de cada acorde sale de su posición en la lista de la fuente (código de capa), no
+  // del peso TF-IDF: el IDF sirve para comparar perfumes, no para decidir qué acorde manda en uno.
   const found: { key: string; w: number }[] = []
   for (let k = 0; k < p.v.i.length; k++) {
     const term = vocab[p.v.i[k]!]
-    if (term?.startsWith('a:')) found.push({ key: term.slice(2), w: p.v.w[k]! })
+    const code = p.codes[k] ?? 0
+    if (term?.startsWith('a:') && code >= LAYER_CODES.accordBase) {
+      found.push({ key: term.slice(2), w: Math.max(accordDecay.floor, 1 - accordDecay.step * (code - LAYER_CODES.accordBase)) })
+    }
   }
   found.sort((x, y) => y.w - x.w)
   const top = found[0]?.w ?? 0

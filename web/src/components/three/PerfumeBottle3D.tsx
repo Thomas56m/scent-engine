@@ -9,6 +9,7 @@ interface Props {
   tone: SceneTone
   autoRotate: number
   particles: number
+  detail: 'high' | 'low'
   /** Se llama si WebGL falla al crear la escena o pierde el contexto: el padre muestra el SVG. */
   onError: () => void
   ref?: Ref<BottleHandle>
@@ -18,7 +19,7 @@ interface Props {
  * Visor 3D del frasco. Se carga con React.lazy para que `three` solo se descargue cuando hace falta.
  * Crea la escena al montar y la libera por completo al desmontar.
  */
-export default function PerfumeBottle3D({ tone, autoRotate, particles, onError, ref }: Props) {
+export default function PerfumeBottle3D({ tone, autoRotate, particles, detail, onError, ref }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const controller = useRef<BottleController | null>(null)
   const latestTone = useRef(tone)
@@ -37,7 +38,7 @@ export default function PerfumeBottle3D({ tone, autoRotate, particles, onError, 
     if (!host) return
     let ctrl: BottleController
     try {
-      ctrl = createBottleScene(host, { autoRotate, particles, onContextLost: onError })
+      ctrl = createBottleScene(host, { autoRotate, particles, detail, onContextLost: onError })
     } catch {
       onError()
       return
@@ -48,7 +49,7 @@ export default function PerfumeBottle3D({ tone, autoRotate, particles, onError, 
       ctrl.dispose()
       controller.current = null
     }
-  }, [autoRotate, particles, onError])
+  }, [autoRotate, particles, detail, onError])
 
   return <div ref={hostRef} className="absolute inset-0" />
 }

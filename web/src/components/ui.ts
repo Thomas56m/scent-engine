@@ -24,7 +24,7 @@ export const chip = 'inline-flex items-center gap-1 rounded-full border border-l
 export const panel = 'rounded-[1.75rem] border border-line bg-surface'
 
 export const field =
-  'w-full rounded-full border border-line-strong bg-surface py-3 pr-4 pl-11 text-base text-ink placeholder:text-muted transition-colors focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-accent'
+  'w-full rounded-full border border-line-strong bg-surface py-3 pr-4 pl-11 text-base text-ink placeholder:text-muted transition-colors focus:border-accent'
 
 /** Desplaza la vista respetando prefers-reduced-motion. */
 export function scrollToElement(el: Element | null): void {

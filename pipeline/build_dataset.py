@@ -10,19 +10,22 @@ Pasos:
   1. Lee el archivo (Parquet, JSONL o CSV con separador y codificación autodetectados).
   2. Minimiza datos: conserva solo una lista blanca de columnas. Reseñas, descripciones editoriales,
      URLs (de fichas o imágenes), perfumistas y metadatos del crawler se descartan antes de procesar.
-  3. Limpia texto (HTML, URLs, espacios) y normaliza año, rating y votos.
-  4. Filtra perfumes con menos de --min-votes votos (30 por defecto) y quita duplicados exactos.
-  5. Construye un vector disperso por perfume con ponderación piramidal (salida < corazón < fondo)
-     más los acordes principales, usando DictVectorizer de scikit-learn.
-  6. Añade los suplementos curados de data/supplements.json (lanzamientos que el dataset no trae o
-     que descarta por no tener votos). Salen sin calificación ni votos y marcados como
-     «suplemento curado» (ver supplements.py).
-  7. Exporta web/public/data/perfumes_db.json en formato compacto (esquema v3):
+  3. Limpia texto (HTML, URLs, espacios), separa el nombre de la marca, el año y la concentración que
+     Parfumo a veces concatena, y normaliza año, rating y votos.
+  4. Filtra perfumes con menos de --min-votes votos (15 por defecto: la web suaviza la calificación con
+     una media bayesiana, así que un perfume con pocos votos no se premia por azar) y quita duplicados.
+  5. Codifica cada perfume como términos (notas y acordes) con un código de capa: 1 salida, 2 corazón,
+     3 fondo, 4 sin capa y 10 + posición para los acordes. Los pesos (TF-IDF por capas) se calculan en
+     el navegador con las constantes de web/src/config/engineConfig.ts.
+  6. Añade los suplementos curados de data/supplements.json (sin calificación ni votos), el segmento y
+     el posicionamiento orientativo por casa (houses.py, data/houses.json) y las etiquetas curadas de
+     creadores (creator_picks.py, data/creator_picks.json).
+  7. Exporta web/public/data/perfumes_db.json en formato compacto (esquema v4):
        - "brands" y "concentrations": diccionarios; cada perfume guarda índices a ellos.
-       - "perfumes": tuplas [id, nombre, marca, concentración, año, rating, votos, índices, pesos].
-       - Pesos enteros (peso x 100). El navegador los normaliza (L2) al validar el archivo,
-         y calcula ahí la popularidad amortiguada ln(1 + votos) / ln(1 + votos_max).
+       - "perfumes": tuplas [id, nombre, marca, concentración, año, rating, votos, índices, códigos,
+         segmento, posicionamiento, base de la clasificación].
        - "supplements": IDs de los suplementos curados y su rótulo de origen.
+       - "creatorPicks": [id, creador, etiqueta] sin URLs.
 
 Uso:
   python build_dataset.py --download
@@ -47,14 +50,16 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import requests
-from sklearn.feature_extraction import DictVectorizer
-
+from creator_picks import CREATORS, TAGS, CreatorPick, CreatorPickError, load_creator_picks
+from houses import BASES, SEGMENTS, TIERS, HouseError, classify, house_key, load_houses
 from supplements import ORIGIN_LABEL, Supplement, SupplementError, load_supplements
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_RAW_DIR = SCRIPT_DIR / "raw_data"
 DEFAULT_OUTPUT = SCRIPT_DIR.parent / "web" / "public" / "data" / "perfumes_db.json"
 DEFAULT_SUPPLEMENTS = SCRIPT_DIR / "data" / "supplements.json"
+DEFAULT_HOUSES = SCRIPT_DIR / "data" / "houses.json"
+DEFAULT_CREATOR_PICKS = SCRIPT_DIR / "data" / "creator_picks.json"
 
 # Origen fijado: repositorio, commit y checksum verificados el 2026-12-01.
 HF_REPO = "junyeong-nero/perfume-dataset"
@@ -64,26 +69,22 @@ HF_SHA256 = "bc7f91d13582deda241977a31eaeedbf7dba85cd1e91dc39bd6b62e0f1151af6"
 RAW_FILENAME = "parfumo_perfume_dataset.parquet"
 MAX_DOWNLOAD_BYTES = 200_000_000
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 LICENSE = "CC BY-NC-SA 4.0"
 SOURCE = "Parfumo vía TidyTuesday 2024-12-10 (Hugging Face: junyeong-nero/perfume-dataset)"
 SOURCE_URL = "https://huggingface.co/datasets/junyeong-nero/perfume-dataset"
 RATING_SCALE = 10  # Parfumo califica de 0 a 10
+DEFAULT_MIN_VOTES = 15
 
-# Pesos de la pirámide olfativa. Las notas de fondo duran más en la piel y
-# definen el carácter del perfume, por eso pesan más que las de salida.
-PYRAMID_WEIGHTS = {"top": 0.6, "heart": 1.0, "base": 1.4}
-# Notas sin capa conocida (suplementos con «otherNotes» y fragancias personalizadas en la web).
-# Su peso no coincide con ninguna capa, así que la interfaz no las coloca en la pirámide.
-UNTIERED_NOTE_WEIGHT = 0.9
+# Códigos de capa de cada término. Si una nota figura en varias capas se queda la más profunda
+# (fondo > corazón > salida); una nota con capa conocida manda sobre la misma nota «sin capa».
+LAYER_CODES = {"top": 1, "heart": 2, "base": 3, "untiered": 4}
+NOTE_PRIORITY = {3: 4, 2: 3, 1: 2, 4: 1}
+# Acordes: 10 + posición en la lista de Parfumo (0 = acorde principal), con tope.
+ACCORD_CODE_BASE = 10
+ACCORD_CODE_MAX = 39
 SUPPLEMENTS_NOTE = ("Lanzamientos añadidos a mano a partir de fichas públicas (fabricante, Parfumo y otras), "
                     "solo con notas y acordes: sin calificación ni votos de Parfumo.")
-# Peso de los acordes principales; decae según su posición (1.º acorde > 5.º acorde).
-ACCORD_WEIGHT = 0.8
-ACCORD_DECAY = 0.1
-ACCORD_FLOOR = 0.2
-# Los pesos se exportan como enteros (peso x WEIGHT_SCALE) para reducir el tamaño del JSON.
-WEIGHT_SCALE = 100
 
 # Lista blanca: nombre canónico -> alias posibles (ya normalizados a snake_case).
 COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
@@ -229,10 +230,34 @@ def strip_suffix(text: str, suffix: str) -> str:
 
 
 def clean_perfume_name(name: str, brand: str, concentration: str) -> str:
-    """Parfumo concatena a veces 'Nombre Marca Año Concentración'; se deja solo el nombre."""
+    """Limpieza de la versión 3. Se conserva tal cual porque de ella depende el ID estable de cada
+    perfume (las colecciones guardadas en los navegadores usan esos IDs)."""
     name = strip_suffix(name, concentration)
     name = TRAILING_YEAR_RE.sub("", name)
     return strip_suffix(name, brand)
+
+
+CONCENTRATION_HINT_RE = re.compile(
+    r"(eau|parfum|perfume|cologne|colonia|extrait|elixir|mist|brume|oil|solide|solid|spray|attar|profumo)", re.IGNORECASE)
+
+
+def split_display_name(name: str, brand: str, concentration: str) -> tuple[str, str]:
+    """Parfumo concatena a veces «Nombre Marca Año Variante» («Tempest XerJoff 2023 Parfum»).
+    Devuelve (nombre para mostrar, concentración). Solo cambia lo que se ve, no el ID."""
+    if not brand:
+        return name, concentration
+    match = re.match(rf"^(?P<head>.+?) {re.escape(brand)} (?P<year>1[7-9]\d\d|20\d\d)(?: (?P<tail>.+))?$", name,
+                     flags=re.IGNORECASE)
+    if not match:
+        return name, concentration
+    head, tail = match.group("head").strip(), (match.group("tail") or "").strip()
+    if not tail:
+        return head, concentration
+    if not concentration and CONCENTRATION_HINT_RE.search(tail):
+        return head, tail
+    if concentration and tail.lower() == concentration.lower():
+        return head, concentration
+    return f"{head} ({tail})", concentration
 
 
 def parse_number(value: object) -> float | None:
@@ -283,43 +308,50 @@ def stable_id(*parts: object) -> str:
             return out
 
 
-def build_features(row: pd.Series, accord_cols: list[str]) -> dict[str, float]:
-    features: dict[str, float] = {}
+def build_terms(row: pd.Series, accord_cols: list[str]) -> dict[str, int]:
+    """Términos del perfume con su código de capa (ver LAYER_CODES y ACCORD_CODE_BASE)."""
+    terms: dict[str, int] = {}
 
-    def put(key: str, weight: float) -> None:
-        # Si una nota aparece en varios niveles se queda con el peso mayor.
-        features[key] = max(features.get(key, 0.0), weight)
+    def put_note(note: str, code: int) -> None:
+        key = f"n:{note}"
+        prev = terms.get(key)
+        if prev is None or NOTE_PRIORITY[code] > NOTE_PRIORITY[prev]:
+            terms[key] = code
 
-    for tier, weight in PYRAMID_WEIGHTS.items():
+    for tier in ("top", "heart", "base"):
         for note in parse_tokens(row[tier]):
-            put(f"n:{note}", weight)
+            put_note(note, LAYER_CODES[tier])
     for note in parse_tokens(row.get("other")):
-        put(f"n:{note}", UNTIERED_NOTE_WEIGHT)
+        put_note(note, LAYER_CODES["untiered"])
 
     accords: list[str] = []
     for col in accord_cols:
         accords.extend(parse_tokens(row[col]))
     accords.extend(parse_tokens(row["accords"]))
     for rank, accord in enumerate(dict.fromkeys(accords)):
-        put(f"a:{accord}", ACCORD_WEIGHT * max(ACCORD_FLOOR, 1.0 - ACCORD_DECAY * rank))
-    return features
+        terms[f"a:{accord}"] = min(ACCORD_CODE_MAX, ACCORD_CODE_BASE + rank)
+    return terms
 
 
 def supplement_rows(supplements: list[Supplement], catalog: pd.DataFrame) -> pd.DataFrame:
     """Convierte los suplementos en filas del mismo formato. Falla si alguno ya está en el catálogo."""
-    existing = set(
-        catalog["brand"].str.lower() + "|" + catalog["name"].str.lower() + "|"
-        + catalog["year"].map(lambda y: "" if y is None or pd.isna(y) else str(int(y)))
-    )
+    years = catalog["year"].map(lambda y: "" if y is None or pd.isna(y) else str(int(y)))
+    existing = set(catalog["brand"].str.lower() + "|" + catalog["name"].str.lower() + "|" + years)
+    existing |= set(catalog["brand"].str.lower() + "|" + catalog["legacy_name"].str.lower() + "|" + years)
+    # Si la casa ya existe en el catálogo con otro rótulo («Lattafa / لطافة»), se usa ese.
+    catalog_brands = {house_key(b): b for b in catalog["brand"].unique()}
     rows = []
     for sup in supplements:
-        key = f"{sup.brand.lower()}|{sup.name.lower()}|{'' if sup.year is None else sup.year}"
-        if key in existing:
+        key = f"{catalog_brands.get(house_key(sup.brand), sup.brand).lower()}|{sup.name.lower()}|{'' if sup.year is None else sup.year}"
+        if key in existing or f"{sup.brand.lower()}|{sup.name.lower()}|{'' if sup.year is None else sup.year}" in existing:
             raise SystemExit(f"El suplemento «{sup.brand} {sup.name}» ya está en el catálogo de Parfumo: "
                              "quítalo de data/supplements.json.")
         rows.append({
             "name": sup.name,
-            "brand": sup.brand,
+            "legacy_name": sup.name,
+            "brand": catalog_brands.get(house_key(sup.brand), sup.brand),
+            "segment_override": sup.segment,
+            "tier_override": sup.positioning_tier,
             "concentration": sup.concentration or "",
             "year": float(sup.year) if sup.year is not None else None,
             "rating": None,
@@ -335,7 +367,13 @@ def supplement_rows(supplements: list[Supplement], catalog: pd.DataFrame) -> pd.
 
 
 def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float,
-        supplements_path: Path | None = DEFAULT_SUPPLEMENTS) -> None:
+        supplements_path: Path | None = DEFAULT_SUPPLEMENTS, houses_path: Path = DEFAULT_HOUSES,
+        creator_picks_path: Path | None = DEFAULT_CREATOR_PICKS) -> None:
+    try:
+        houses = load_houses(houses_path)
+    except (OSError, HouseError) as exc:
+        raise SystemExit(f"Casas inválidas: {exc}") from exc
+
     raw = read_input(input_path)
     print(f"[1/6] Leídas {len(raw):,} filas y {raw.shape[1]} columnas de {input_path.name}")
 
@@ -346,7 +384,12 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float,
     df["name"] = df["name"].map(pretty_name)
     df["brand"] = df["brand"].map(pretty_name)
     df["concentration"] = df["concentration"].map(clean_text)
-    df["name"] = [clean_perfume_name(n, b, c) for n, b, c in zip(df["name"], df["brand"], df["concentration"])]
+    # legacy_name/legacy_concentration: limpieza de la v3, de la que depende el ID estable.
+    df["legacy_name"] = [clean_perfume_name(n, b, c) for n, b, c in zip(df["name"], df["brand"], df["concentration"])]
+    df["legacy_concentration"] = df["concentration"]
+    split = [split_display_name(n, b, c) for n, b, c in zip(df["legacy_name"], df["brand"], df["concentration"])]
+    df["name"] = [n for n, _ in split]
+    df["concentration"] = [c for _, c in split]
     df["votes"] = df["votes"].map(parse_number).fillna(0).astype(int)
     df["rating"] = df["rating"].map(parse_number)
     df["year"] = df["year"].map(parse_number)
@@ -359,15 +402,17 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float,
     # Un mismo nombre puede corresponder a relanzamientos de años distintos: solo se quitan
     # duplicados exactos (marca + nombre + año + concentración), conservando el más votado.
     df = (
-        df.sort_values("votes", ascending=False)
-        .assign(_key=lambda d: d["brand"].str.lower() + "|" + d["name"].str.lower() + "|"
-                + d["year"].astype(str) + "|" + d["concentration"].str.lower())
+        df.sort_values("votes", ascending=False, kind="mergesort")
+        .assign(_key=lambda d: d["brand"].str.lower() + "|" + d["legacy_name"].str.lower() + "|"
+                + d["year"].astype(str) + "|" + d["legacy_concentration"].str.lower())
         .drop_duplicates("_key")
         .drop(columns="_key")
         .reset_index(drop=True)
     )
     df["other"] = None
     df["_supplement"] = False
+    df["segment_override"] = None
+    df["tier_override"] = None
 
     if supplements_path is not None:
         try:
@@ -376,24 +421,24 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float,
             raise SystemExit(f"Suplementos inválidos: {exc}") from exc
         if supplements:
             extra = supplement_rows(supplements, df)
+            extra["legacy_concentration"] = extra["concentration"]
             df = pd.concat([df, extra.reindex(columns=df.columns)], ignore_index=True)
         print(f"      + {len(supplements)} suplementos curados de {supplements_path.name}")
 
     accord_cols = [c for c in df.columns if c.startswith("accord_")]
-    feature_dicts = [build_features(row, accord_cols) for _, row in df.iterrows()]
-    keep = np.array([bool(f) for f in feature_dicts])
+    term_dicts = [build_terms(row, accord_cols) for _, row in df.iterrows()]
+    keep = np.array([bool(t) for t in term_dicts])
     df = df[keep].reset_index(drop=True)
-    feature_dicts = [f for f in feature_dicts if f]
+    term_dicts = [t for t in term_dicts if t]
     if df.empty:
         raise SystemExit("No quedó ningún perfume tras la limpieza. Revisa --min-votes y las columnas.")
 
-    vectorizer = DictVectorizer(sparse=True, sort=True)
-    matrix = vectorizer.fit_transform(feature_dicts).tocsr()
-    vocab = vectorizer.get_feature_names_out().tolist()
+    vocab = sorted({term for terms in term_dicts for term in terms})
+    vocab_index = {t: i for i, t in enumerate(vocab)}
     n_notes = sum(1 for t in vocab if t.startswith("n:"))
-    n_accords = len(vocab) - n_notes
-    print(f"[4/6] Matriz {matrix.shape[0]:,} x {matrix.shape[1]:,} ({n_notes:,} notas, {n_accords} acordes), "
-          f"{matrix.nnz:,} valores no nulos")
+    nnz = sum(len(t) for t in term_dicts)
+    print(f"[4/6] {len(df):,} perfumes x {len(vocab):,} términos ({n_notes:,} notas, {len(vocab) - n_notes} acordes), "
+          f"{nnz:,} valores no nulos")
 
     brands = sorted(df["brand"].unique().tolist(), key=str.lower)
     brand_index = {b: i for i, b in enumerate(brands)}
@@ -402,6 +447,8 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float,
     used_ids: set[str] = set()
     supplement_ids: list[str] = []
     perfumes: list[list[object]] = []
+    keys_to_id: dict[tuple[str, str, int | None], str] = {}
+    unknown_houses: set[str] = set()
     for idx, row in df.iterrows():
         year = row["year"]
         year_out = int(year) if year is not None and not pd.isna(year) and 1700 <= year <= 2100 else None
@@ -409,17 +456,24 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float,
         rating_out = (round(float(rating), 1)
                       if rating is not None and not pd.isna(rating) and 0 <= rating <= RATING_SCALE else None)
 
-        pid = stable_id(row["brand"], row["name"], year_out, row["concentration"])
+        pid = stable_id(row["brand"], row["legacy_name"], year_out, row["legacy_concentration"])
         salt = 1
         while pid in used_ids:
-            pid = stable_id(row["brand"], row["name"], year_out, row["concentration"], salt)
+            pid = stable_id(row["brand"], row["legacy_name"], year_out, row["legacy_concentration"], salt)
             salt += 1
         used_ids.add(pid)
         if row["_supplement"]:
             supplement_ids.append(pid)
+        for name in {row["name"], row["legacy_name"]}:
+            keys_to_id.setdefault((house_key(row["brand"]), str(name).lower(), year_out), pid)
+            keys_to_id.setdefault((house_key(row["brand"]), str(name).lower(), None), pid)
 
-        start, end = matrix.indptr[idx], matrix.indptr[idx + 1]
-        weights = np.rint(matrix.data[start:end] * WEIGHT_SCALE).astype(int)
+        cls = classify(houses, row["brand"], row["name"], row["concentration"], year_out,
+                       row["segment_override"] if isinstance(row["segment_override"], str) else None,
+                       row["tier_override"] if isinstance(row["tier_override"], str) else None)
+        if cls.basis == "heuristic":
+            unknown_houses.add(row["brand"])
+        terms = sorted(term_dicts[idx].items(), key=lambda kv: vocab_index[kv[0]])
         perfumes.append([
             pid,
             row["name"],
@@ -428,11 +482,29 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float,
             year_out,
             None if row["_supplement"] else rating_out,
             0 if row["_supplement"] else int(row["votes"]),
-            matrix.indices[start:end].tolist(),
-            weights.tolist(),
+            [vocab_index[t] for t, _ in terms],
+            [code for _, code in terms],
+            SEGMENTS.index(cls.segment),
+            None if cls.tier is None else TIERS.index(cls.tier),
+            BASES.index(cls.basis),
         ])
+    classified = len(perfumes) - sum(1 for p in perfumes if p[11] == BASES.index("heuristic"))
     print(f"[5/6] {len(perfumes):,} perfumes de {len(brands):,} marcas codificados como tuplas "
-          f"({len(supplement_ids)} suplementos curados)")
+          f"({len(supplement_ids)} suplementos curados; {classified:,} con casa clasificada, "
+          f"{len(unknown_houses):,} casas por heurística)")
+
+    picks_out: list[list[object]] = []
+    if creator_picks_path is not None:
+        try:
+            picks: list[CreatorPick] = load_creator_picks(creator_picks_path)
+        except (OSError, CreatorPickError) as exc:
+            raise SystemExit(f"Etiquetas de creadores inválidas: {exc}") from exc
+        for n, pick in enumerate(picks):
+            pid = keys_to_id.get((house_key(pick.brand), pick.name.lower(), pick.year))
+            if pid is None:
+                raise SystemExit(f"creator_picks.picks[{n}]: «{pick.brand} {pick.name}» no está en el catálogo generado.")
+            picks_out.append([pid, CREATORS.index(pick.creator), TAGS.index(pick.tag)])
+        print(f"      + {len(picks_out)} etiquetas curadas de creadores")
 
     db = {
         "version": SCHEMA_VERSION,
@@ -441,14 +513,19 @@ def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float,
         "source": SOURCE,
         "sourceUrl": SOURCE_URL,
         "ratingScale": RATING_SCALE,
-        "weightScale": WEIGHT_SCALE,
-        "weights": {**PYRAMID_WEIGHTS, "accord": ACCORD_WEIGHT, "untiered": UNTIERED_NOTE_WEIGHT},
-        "fields": ["id", "name", "brand", "concentration", "year", "rating", "votes", "i", "w"],
+        "minVotes": min_votes,
+        "layerCodes": {**LAYER_CODES, "accordBase": ACCORD_CODE_BASE, "accordMax": ACCORD_CODE_MAX},
+        "fields": ["id", "name", "brand", "concentration", "year", "rating", "votes", "i", "c",
+                   "segment", "tier", "basis"],
+        "segments": list(SEGMENTS),
+        "tiers": list(TIERS),
+        "bases": list(BASES),
         "vocab": vocab,
         "brands": brands,
         "concentrations": concentrations,
         "perfumes": perfumes,
         "supplements": {"origin": ORIGIN_LABEL, "note": SUPPLEMENTS_NOTE, "ids": supplement_ids},
+        "creatorPicks": {"creators": list(CREATORS), "tags": list(TAGS), "picks": picks_out},
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8") as fh:
@@ -466,7 +543,7 @@ def main() -> None:
     parser.add_argument("--input", type=Path,
                         help="Archivo de entrada (por defecto: primer .parquet/.jsonl/.csv en raw_data/)")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Ruta del JSON de salida")
-    parser.add_argument("--min-votes", type=int, default=30, help="Votos mínimos para incluir un perfume")
+    parser.add_argument("--min-votes", type=int, default=DEFAULT_MIN_VOTES, help="Votos mínimos para incluir un perfume")
     parser.add_argument("--max-mb", type=float, default=2.5, help="Tamaño máximo permitido del JSON (MB)")
     parser.add_argument("--supplements", type=Path, default=DEFAULT_SUPPLEMENTS,
                         help="JSON de suplementos curados (por defecto: data/supplements.json)")

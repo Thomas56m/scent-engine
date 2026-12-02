@@ -127,6 +127,12 @@
   [id] {
     scroll-margin-top: 5.5rem;
   }
+  /* Desde sm la barra de pestañas también es fija: se suma a la cabecera. */
+  @media (min-width: 40rem) {
+    [id] {
+      scroll-margin-top: 8.75rem;
+    }
+  }
 }
 
 @utility font-display-tight {
@@ -175,6 +181,26 @@ dialog::backdrop {
   background: rgb(2 2 3 / 0.78);
 }
 
+/* Panel lateral de detalle: ocupa la altura de la pantalla y entra desde la derecha. */
+dialog.drawer {
+  max-width: min(34rem, 100vw);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.drawer[open] {
+    animation: se-drawer-in 260ms var(--ease-out-soft) both;
+  }
+}
+@keyframes se-drawer-in {
+  from {
+    transform: translateX(2.5rem);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
 /* Fondo de página: penumbra con una luz cálida cenital, como un escaparate. */
 body {
   background:
@@ -200,4 +226,12 @@ body {
 
 .metric-glow {
   text-shadow: 0 0 32px rgb(227 162 99 / 0.28);
+}
+
+/* Barras de pestañas desplazables sin barra visible (el desplazamiento sigue funcionando con teclado y táctil). */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }

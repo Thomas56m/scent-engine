@@ -1,11 +1,13 @@
 import { memo } from 'react'
 import { Eye, Gem, Moon, SunMedium } from 'lucide-react'
-import { origins, results, showcase } from '../config/siteConfig'
+import { metricCopy, origins, results, showcase } from '../config/siteConfig'
 import { SEASON_LABELS, type ContextProfile } from '../lib/context'
 import type { Recommendation } from '../lib/engine'
 import { count, percent } from '../lib/format'
+import type { PerfumeMetrics } from '../lib/metrics'
 import { TIER_LABELS, TIERS, type Pyramid } from '../lib/pyramid'
 import { TierGlyph } from './Art'
+import { CardActions, PerfumeChips } from './PerfumeMeta'
 
 const NOTES_PER_TIER = 4
 
@@ -14,11 +16,15 @@ interface Props {
   rank: number
   ctx: ContextProfile | undefined
   pyramid: Pyramid
+  metrics: PerfumeMetrics | undefined
   ratingScale: number
   hasCollection: boolean
   /** Este perfume es el que se ve ahora en el frasco 3D. */
   shown: boolean
+  pinned: boolean
   onShow: (id: string, returnTo: string) => void
+  onOpen: (id: string, returnTo: string) => void
+  onTogglePin: (id: string) => boolean
 }
 
 function Score({ label, value, hint }: { label: string; value: number; hint: string }) {
@@ -42,7 +48,20 @@ function Score({ label, value, hint }: { label: string; value: number; hint: str
 }
 
 /** Ficha editorial de una recomendación. */
-export const RecommendationCard = memo(function RecommendationCard({ rec, rank, ctx, pyramid, ratingScale, hasCollection, shown, onShow }: Props) {
+export const RecommendationCard = memo(function RecommendationCard({
+  rec,
+  rank,
+  ctx,
+  pyramid,
+  metrics,
+  ratingScale,
+  hasCollection,
+  shown,
+  pinned,
+  onShow,
+  onOpen,
+  onTogglePin,
+}: Props) {
   const p = rec.perfume
   const titleId = `rec-${p.id}`
   const details = [p.concentration, p.year].filter(Boolean).join(' · ')
@@ -91,6 +110,8 @@ export const RecommendationCard = memo(function RecommendationCard({ rec, rank, 
         {details && <p className="mt-1 text-sm text-muted">{details}</p>}
       </div>
 
+      <PerfumeChips perfume={p} metrics={metrics} />
+
       {ctx && ctx.accords.length > 0 && (
         <div>
           <h4 className="sr-only">Acordes principales</h4>
@@ -132,8 +153,14 @@ export const RecommendationCard = memo(function RecommendationCard({ rec, rank, 
 
       <dl className="mt-auto flex flex-col gap-3 border-t border-line pt-4">
         {hasCollection && <Score label="Similitud" value={rec.affinity} hint="con tu colección" />}
+        {rec.accordAffinity !== null && (
+          <Score label={metricCopy.accordAffinity.label} value={rec.accordAffinity} hint="solo acordes" />
+        )}
         {novelty !== null && <Score label="Novedad" value={novelty} hint="frente a lo que ya tienes" />}
         {rec.contextFit !== null && <Score label="Encaje" value={rec.contextFit} hint="con tu contexto (estimado)" />}
+        {metrics && metrics.massAppeal.value !== null && (
+          <Score label={metricCopy.massAppeal.label} value={metrics.massAppeal.value} hint="estimado" />
+        )}
       </dl>
 
       {ctx && (
@@ -169,6 +196,7 @@ export const RecommendationCard = memo(function RecommendationCard({ rec, rank, 
         <Eye className="size-4" aria-hidden />
         {shown ? showcase.viewingInBottle : showcase.viewInBottle}
       </button>
+      <CardActions perfume={p} pinned={pinned} onOpen={onOpen} onTogglePin={onTogglePin} />
 
       {rec.nearest && (
         <p className="text-xs text-muted">

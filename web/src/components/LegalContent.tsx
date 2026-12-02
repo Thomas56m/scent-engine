@@ -20,7 +20,7 @@ function H({ children }: { children: ReactNode }) {
 const KEYS = [
   ['scent-engine:collection:v1', 'Los identificadores de los perfumes de tu colección (máximo 500).'],
   ['scent-engine:custom:v1', 'Las fragancias que añadiste a mano: nombre, marca, acordes y notas (máximo 50).'],
-  ['scent-engine:preferences:v1', 'Tus filtros: clima, momento, estilo, novedad, balance y lista negra.'],
+  ['scent-engine:preferences:v1', 'Tus filtros: clima, momento, estilo, novedad, balance, «Compra segura» y lista negra.'],
   ['scent-engine:notice-ack:v1', 'Que ya cerraste el aviso inicial (guarda un 1).'],
 ] as const
 
@@ -70,7 +70,16 @@ const BODIES: Record<LegalDocId, ReactNode> = {
       <p>
         Nada de eso incluye tu nombre, tu correo, tu ubicación ni identificadores del equipo. Si el navegador bloquea el
         almacenamiento (por ejemplo, en modo privado), la app sigue funcionando y lo olvida todo al cerrar la pestaña. El
-        perfume que eliges para ver en el frasco 3D no se guarda.
+        perfume que eliges para ver en el frasco 3D no se guarda, y tampoco las fragancias que fijas en el comparador ni los
+        filtros del explorador.
+      </p>
+      <H>Enlaces a reseñas en video</H>
+      <p>
+        En el detalle de cada perfume hay enlaces de búsqueda en TikTok y YouTube (por ejemplo, con Gus Fragrance o El
+        Veritas). Solo se abren si haces clic, en una pestaña nueva, y la búsqueda lleva únicamente el nombre y la marca de
+        ese perfume, nunca tu colección ni tus filtros. Desde ese momento rigen las condiciones y la política de privacidad
+        de esa plataforma. Scent Engine no carga nada de esos sitios, no tiene relación con esos creadores y no copia sus
+        reseñas ni sus opiniones.
       </p>
       <H>Proponer una fragancia al catálogo</H>
       <p>
@@ -120,7 +129,22 @@ const BODIES: Record<LegalDocId, ReactNode> = {
         Los puntajes y las estimaciones de clima, momento del día, estilo y familia se calculan de forma automática. Así lo
         indicamos en la interfaz, por el deber de información veraz de la Ley 1480 de 2011. No garantizan que un perfume te
         guste, que dure o que le siente bien a tu piel, y los datos de la fuente pueden tener errores. El color del frasco 3D
-        es una representación visual de los acordes, no el color real del producto.
+        es una representación visual de los acordes, no el color real del producto, y las siluetas de frasco son
+        ilustraciones genéricas, no los frascos reales.
+      </p>
+      <H>Métricas estimadas</H>
+      <p>
+        Cada dato lleva su procedencia: «Dato de la fuente» si viene de Parfumo o de la ficha del perfume, «Estimado» si lo
+        calculamos y «Sin datos» si no hay con qué calcularlo. La duración, la estela y el índice de aceptación son siempre
+        estimaciones: la fuente no trae votos de duración ni de estela, y el índice no mide cumplidos reales. A los perfumes
+        sin votos no les inventamos calificación; usamos un valor neutro para ordenarlos.
+      </p>
+      <H>Segmento y posicionamiento</H>
+      <p>
+        El segmento (diseñador, nicho, árabe o clásico) y el símbolo $, $$ o $$$ se asignan según la casa, con ajustes a
+        mano en algunos lanzamientos. Es un posicionamiento orientativo por casa: no es un precio ni una oferta comercial,
+        y el precio real depende del vendedor, el tamaño y el país. Las casas que no tenemos clasificadas se marcan como
+        estimadas o sin datos.
       </p>
       <H>Uso permitido</H>
       <p>
@@ -162,7 +186,10 @@ const BODIES: Record<LegalDocId, ReactNode> = {
         viajan con cada petición ni salen del navegador:
       </p>
       <StorageTable />
-      <p>Puedes borrarlos con «Borrar mis datos», en «Mi colección».</p>
+      <p>
+        Puedes borrarlos con «Borrar mis datos», en «Mi colección». Los enlaces a reseñas en video no instalan nada: solo
+        abren otra pestaña si haces clic, y allí aplican las cookies de esa plataforma.
+      </p>
     </>
   ),
   reembolsos: (
@@ -217,11 +244,18 @@ const BODIES: Record<LegalDocId, ReactNode> = {
       </p>
       <H>Suplementos curados</H>
       <p>
-        El dataset llega hasta 2024 y descarta los perfumes con menos de 30 votos. Para cubrir algunos huecos, un puñado de
-        lanzamientos se añade a mano (por ejemplo, Rasasi Hawas Malibu, de 2025). Cada uno lleva solo marca, nombre, año,
-        concentración, acordes y notas tomados de fichas públicas (del fabricante, de Parfumo o de tiendas), sin
-        calificaciones ni votos, y en la interfaz aparece como «suplemento curado». Como no tienen votos, no se presentan
-        como «poco conocidos».
+        El dataset llega hasta 2024, y el catálogo deja fuera los perfumes con menos de 15 votos. Para cubrir algunos
+        huecos, un puñado de lanzamientos de 2024 a 2026 se añade a mano (por ejemplo, Rasasi Hawas Malibu o Lattafa
+        Khamrah Dukhan). Cada uno lleva solo marca, nombre, año, concentración, acordes y notas tomados de fichas públicas
+        (del fabricante, de Parfumo o de tiendas), sin calificaciones ni votos, y en la interfaz aparece como «suplemento
+        curado». Cuando la fuente no publica acordes, los deducimos de las notas, y así queda anotado en el archivo de
+        suplementos. Como no tienen votos, no se presentan como «poco conocidos».
+      </p>
+      <H>Clasificación por casa</H>
+      <p>
+        El segmento y el posicionamiento ($, $$, $$$) salen de una lista de casas que mantiene el proyecto
+        (<code>pipeline/data/houses.json</code>). Es un criterio editorial propio y orientativo, no un dato de Parfumo ni
+        un precio.
       </p>
       <H>Qué cambiamos</H>
       <p>
@@ -240,7 +274,7 @@ const BODIES: Record<LegalDocId, ReactNode> = {
           Código: licencia MIT, en el <External href={site.repoUrl}>repositorio público</External>. La MIT no cubre los datos.
         </li>
         <li>Tipografías Fraunces e Instrument Sans: SIL Open Font License 1.1, servidas desde este mismo sitio.</li>
-        <li>Iconos: Lucide (licencia ISC). Motor 3D: three.js (licencia MIT).</li>
+        <li>Iconos: Lucide (licencia ISC). Motor 3D: three.js (licencia MIT). Validación: zod (licencia MIT).</li>
         <li>El frasco 3D, su ilustración de respaldo y los demás gráficos son propios y se generan en código.</li>
       </ul>
     </>

@@ -7,6 +7,8 @@ Reglas (Ley 1480 de 2011, información veraz):
     fuente pública por entrada. Nunca calificaciones ni votos: en el catálogo salen con rating nulo y
     0 votos, y la interfaz las rotula como «suplemento curado».
   - Las URLs de las fuentes se quedan en este archivo de entrada; no pasan a perfumes_db.json.
+  - «segment» y «positioningTier» son overrides manuales opcionales de la clasificación por casa
+    (houses.py). El posicionamiento es orientativo: nunca un precio.
 
 El validador es estricto a propósito: rechaza claves desconocidas, tipos incorrectos, acordes fuera
 del vocabulario estándar, duplicados y fuentes que no sean https. Si algo falla, el build se detiene.
@@ -34,8 +36,12 @@ ALLOWED_ACCORDS = (
 TIERS = ("top", "heart", "base")
 
 _TOP_KEYS = {"version", "entries"}
-_ENTRY_KEYS = {"brand", "name", "year", "concentration", "accords", "notes", "otherNotes", "sources", "curatedAt"}
-_REQUIRED_ENTRY_KEYS = _ENTRY_KEYS - {"otherNotes"}
+_ENTRY_KEYS = {"brand", "name", "year", "concentration", "accords", "notes", "otherNotes", "sources", "curatedAt",
+               "segment", "positioningTier", "accordsFrom"}
+_REQUIRED_ENTRY_KEYS = _ENTRY_KEYS - {"otherNotes", "segment", "positioningTier", "accordsFrom"}
+# Overrides manuales opcionales del segmento y del posicionamiento orientativo (ver houses.py).
+SEGMENTS = ("designer", "niche", "arab", "classic")
+POSITIONING_TIERS = ("accessible", "mid_range", "luxury_niche")
 _SOURCE_KEYS = {"title", "url"}
 _NOTE_RE = re.compile(r"^[a-z0-9àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ'’&().\- ]{1,60}$")
 # Control y formato invisible (bidi, ancho cero), que pueden disfrazar un nombre.
@@ -57,6 +63,9 @@ class Supplement:
     accords: tuple[str, ...]
     notes: dict[str, tuple[str, ...]]
     other_notes: tuple[str, ...] = field(default_factory=tuple)
+    segment: str | None = None
+    positioning_tier: str | None = None
+    accords_from: str = "source"
 
     @property
     def key(self) -> str:
@@ -152,7 +161,20 @@ def _entry(obj: object, path: str) -> Supplement:
     except ValueError:
         _fail(f"{path}.curatedAt", "fecha inválida")
 
-    return Supplement(brand, name, year, concentration, tuple(accords), notes, other)
+    # «accordsFrom: "notes"»: la fuente publica las notas pero no los acordes; el curador los dedujo de
+    # esas notas. Se declara para no hacerlos pasar por un dato de la fuente.
+    accords_from = entry.get("accordsFrom", "source")
+    if accords_from not in ("source", "notes"):
+        _fail(f"{path}.accordsFrom", 'debe ser "source" o "notes"')
+
+    segment = entry.get("segment")
+    if segment is not None and segment not in SEGMENTS:
+        _fail(f"{path}.segment", f"debe ser uno de {SEGMENTS}")
+    tier = entry.get("positioningTier")
+    if tier is not None and tier not in POSITIONING_TIERS:
+        _fail(f"{path}.positioningTier", f"debe ser uno de {POSITIONING_TIERS}")
+
+    return Supplement(brand, name, year, concentration, tuple(accords), notes, other, segment, tier, accords_from)
 
 
 def parse_supplements(data: object) -> list[Supplement]:
