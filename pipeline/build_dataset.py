@@ -1,67 +1,88 @@
 #!/usr/bin/env python3
 """
-ETL de Scent Engine: CSV de Kaggle (Fragrantica) -> JSON de vectores dispersos.
+ETL de Scent Engine: dataset de perfumes (Parquet/JSONL/CSV) -> JSON compacto de vectores dispersos.
+
+Fuente por defecto: Hugging Face `junyeong-nero/perfume-dataset` (registros de Parfumo publicados
+por TidyTuesday 2024-12-10). `--download` lo descarga en raw_data/ fijado a un commit concreto del
+repositorio y verifica su SHA-256, así el resultado es reproducible.
 
 Pasos:
-  1. Lee el CSV detectando codificación y separador.
-  2. Minimiza datos: conserva solo una lista blanca de columnas. Todo lo demás
-     (descripciones editoriales, reseñas, URLs de fotos o de la ficha, perfumistas)
-     se descarta antes de cualquier procesamiento.
-  3. Limpia texto (HTML, URLs, espacios), normaliza género, rating y votos.
-  4. Filtra perfumes con menos de --min-votes votos (30 por defecto).
-  5. Construye un vector por perfume con ponderación piramidal
-     (salida < corazón < fondo) más los acordes principales, y lo normaliza (L2).
-  6. Calcula la popularidad amortiguada: ln(1 + votos) / ln(1 + votos_max).
-  7. Exporta web/public/data/perfumes_db.json en formato disperso (índices + pesos).
+  1. Lee el archivo (Parquet, JSONL o CSV con separador y codificación autodetectados).
+  2. Minimiza datos: conserva solo una lista blanca de columnas. Reseñas, descripciones editoriales,
+     URLs (de fichas o imágenes), perfumistas y metadatos del crawler se descartan antes de procesar.
+  3. Limpia texto (HTML, URLs, espacios) y normaliza año, rating y votos.
+  4. Filtra perfumes con menos de --min-votes votos (30 por defecto) y quita duplicados exactos.
+  5. Construye un vector disperso por perfume con ponderación piramidal (salida < corazón < fondo)
+     más los acordes principales, usando DictVectorizer de scikit-learn.
+  6. Exporta web/public/data/perfumes_db.json en formato compacto (esquema v2):
+       - "brands" y "concentrations": diccionarios; cada perfume guarda índices a ellos.
+       - "perfumes": tuplas [id, nombre, marca, concentración, año, rating, votos, índices, pesos].
+       - Pesos enteros (peso x 100). El navegador los normaliza (L2) al validar el archivo,
+         y calcula ahí la popularidad amortiguada ln(1 + votos) / ln(1 + votos_max).
 
 Uso:
-  python build_dataset.py --input raw_data/fra_cleaned.csv
+  python build_dataset.py --download
+  python build_dataset.py --input raw_data/otro.csv --min-votes 50 --max-mb 2.5
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import re
 import sys
 import unicodedata
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import requests
 from sklearn.feature_extraction import DictVectorizer
-from sklearn.preprocessing import normalize
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_RAW_DIR = SCRIPT_DIR / "raw_data"
 DEFAULT_OUTPUT = SCRIPT_DIR.parent / "web" / "public" / "data" / "perfumes_db.json"
 
-SCHEMA_VERSION = 1
+# Origen fijado: repositorio, commit y checksum verificados el 2026-12-01.
+HF_REPO = "junyeong-nero/perfume-dataset"
+HF_REVISION = "14608b0610099eda9166c4477141f1e6cba0891f"
+HF_FILE = "data.parquet"
+HF_SHA256 = "bc7f91d13582deda241977a31eaeedbf7dba85cd1e91dc39bd6b62e0f1151af6"
+RAW_FILENAME = "parfumo_perfume_dataset.parquet"
+MAX_DOWNLOAD_BYTES = 200_000_000
+
+SCHEMA_VERSION = 2
 LICENSE = "CC BY-NC-SA 4.0"
-SOURCE = "Fragrantica.com Fragrance Dataset (Kaggle)"
+SOURCE = "Parfumo vía TidyTuesday 2024-12-10 (Hugging Face: junyeong-nero/perfume-dataset)"
+SOURCE_URL = "https://huggingface.co/datasets/junyeong-nero/perfume-dataset"
+RATING_SCALE = 10  # Parfumo califica de 0 a 10
 
 # Pesos de la pirámide olfativa. Las notas de fondo duran más en la piel y
 # definen el carácter del perfume, por eso pesan más que las de salida.
 PYRAMID_WEIGHTS = {"top": 0.6, "heart": 1.0, "base": 1.4}
-# Peso de los acordes principales; decae según su posición (mainaccord1 > mainaccord5).
+# Peso de los acordes principales; decae según su posición (1.º acorde > 5.º acorde).
 ACCORD_WEIGHT = 0.8
 ACCORD_DECAY = 0.1
-WEIGHT_DECIMALS = 4
+ACCORD_FLOOR = 0.2
+# Los pesos se exportan como enteros (peso x WEIGHT_SCALE) para reducir el tamaño del JSON.
+WEIGHT_SCALE = 100
 
 # Lista blanca: nombre canónico -> alias posibles (ya normalizados a snake_case).
 COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
-    "name": ("perfume", "name", "perfume_name", "title", "fragrance"),
-    "brand": ("brand", "designer", "house", "brand_name"),
-    "year": ("year", "launch_year", "release_year"),
-    "gender": ("gender", "for_gender", "sex"),
+    "name": ("perfume_name", "perfume", "name", "title", "fragrance"),
+    "brand": ("brand_name", "brand", "designer", "house"),
+    "year": ("release_year", "year", "launch_year"),
+    "concentration": ("concentration", "perfume_type"),
     "rating": ("rating_value", "rating", "score", "avg_rating"),
-    "votes": ("rating_count", "votes", "num_votes", "rating_votes", "vote_count"),
-    "top": ("top", "top_notes", "top_note"),
-    "heart": ("middle", "middle_notes", "heart", "heart_notes", "middle_note"),
-    "base": ("base", "base_notes", "base_note"),
+    "votes": ("rating_count", "review_count", "votes", "num_votes", "vote_count"),
+    "top": ("top_notes", "top", "top_note"),
+    "heart": ("middle_notes", "middle", "heart_notes", "heart", "middle_note"),
+    "base": ("base_notes", "base", "base_note"),
     "accords": ("main_accords", "accords", "mainaccords"),
 }
 ACCORD_COLUMN_RE = re.compile(r"^main_?accord_?\d+$")
@@ -69,14 +90,39 @@ ACCORD_COLUMN_RE = re.compile(r"^main_?accord_?\d+$")
 URL_RE = re.compile(r"(https?://|www\.)\S+", re.IGNORECASE)
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 WS_RE = re.compile(r"\s+")
-NOTE_SPLIT_RE = re.compile(r"[,;|/]")
-INVALID_NOTES = {"", "unknown", "nan", "none", "null", "n/a", "-"}
+NOTE_SPLIT_RE = re.compile(r"[,;|]")
+INVALID_TOKENS = {"", "unknown", "nan", "none", "null", "n/a", "-", "[]"}
 
-GENDER_MAP = {
-    "women": "women", "woman": "women", "female": "women", "mujer": "women", "for women": "women",
-    "men": "men", "man": "men", "male": "men", "hombre": "men", "for men": "men",
-    "unisex": "unisex", "women and men": "unisex", "for women and men": "unisex",
-}
+
+def download_dataset(dest_dir: Path) -> Path:
+    """Descarga el Parquet fijado por commit y verifica su SHA-256 antes de aceptarlo."""
+    dest = dest_dir / RAW_FILENAME
+    if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == HF_SHA256:
+        print(f"[0/6] {dest.name} ya existe y su SHA-256 coincide; no se descarga de nuevo")
+        return dest
+
+    url = f"https://huggingface.co/datasets/{HF_REPO}/resolve/{HF_REVISION}/{HF_FILE}"
+    print(f"[0/6] Descargando {url}")
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(".part")
+    digest = hashlib.sha256()
+    size = 0
+    with requests.get(url, stream=True, timeout=(10, 120)) as resp:
+        resp.raise_for_status()
+        with tmp.open("wb") as fh:
+            for chunk in resp.iter_content(chunk_size=1 << 20):
+                size += len(chunk)
+                if size > MAX_DOWNLOAD_BYTES:
+                    tmp.unlink(missing_ok=True)
+                    raise SystemExit("La descarga supera el tamaño máximo esperado; se aborta.")
+                digest.update(chunk)
+                fh.write(chunk)
+    if digest.hexdigest() != HF_SHA256:
+        tmp.unlink(missing_ok=True)
+        raise SystemExit(f"SHA-256 inesperado ({digest.hexdigest()}); el archivo remoto cambió o está corrupto.")
+    tmp.replace(dest)
+    print(f"      {size / 1_000_000:.1f} MB descargados y verificados")
+    return dest
 
 
 def snake(col: str) -> str:
@@ -84,7 +130,12 @@ def snake(col: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", col.strip().lower()).strip("_")
 
 
-def read_csv(path: Path) -> pd.DataFrame:
+def read_input(path: Path) -> pd.DataFrame:
+    suffix = path.suffix.lower()
+    if suffix == ".parquet":
+        return pd.read_parquet(path)
+    if suffix in {".jsonl", ".ndjson"}:
+        return pd.read_json(path, lines=True)
     last_error: Exception | None = None
     for encoding in ("utf-8-sig", "cp1252", "latin-1"):
         try:
@@ -116,36 +167,65 @@ def select_columns(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     )
     missing = [c for c in ("name", "brand", "votes") if c not in picked]
     if missing:
-        raise SystemExit(
-            f"Faltan columnas obligatorias {missing}. Columnas encontradas: {list(df.columns)}"
-        )
+        raise SystemExit(f"Faltan columnas obligatorias {missing}. Columnas encontradas: {list(df.columns)}")
     if not any(k in picked for k in ("top", "heart", "base", "accords")) and not accord_cols:
-        raise SystemExit("El CSV no tiene columnas de notas (top/middle/base) ni de acordes.")
+        raise SystemExit("El archivo no tiene columnas de notas (top/middle/base) ni de acordes.")
 
     keep = list(picked.values()) + accord_cols
     dropped = [c for c in df.columns if c not in keep]
     out = df[keep].rename(columns={v: k for k, v in picked.items()})
-    if accord_cols:
-        out = out.rename(columns={c: f"accord_{i}" for i, c in enumerate(accord_cols)})
+    out = out.rename(columns={c: f"accord_{i}" for i, c in enumerate(accord_cols)})
+    for col in COLUMN_ALIASES:
+        if col not in out.columns:
+            out[col] = None
     return out, dropped
 
 
+def is_missing(value: object) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, float) and math.isnan(value):
+        return True
+    return False
+
+
 def clean_text(value: object) -> str:
-    text = "" if value is None else str(value)
-    text = HTML_TAG_RE.sub(" ", text)
+    if is_missing(value):
+        return ""
+    text = HTML_TAG_RE.sub(" ", str(value))
     text = URL_RE.sub(" ", text)
-    return WS_RE.sub(" ", text).strip()
+    text = WS_RE.sub(" ", text).strip()
+    return "" if text.lower() in INVALID_TOKENS else text
 
 
-def pretty_name(value: str) -> str:
-    """Fragrantica usa slugs ('angels-share'); se convierten a 'Angels Share'."""
-    value = clean_text(value)
-    if value and " " not in value and "-" in value:
-        value = value.replace("-", " ")
-    return value.title() if value.islower() else value
+def pretty_name(value: object) -> str:
+    """Convierte slugs ('angels-share') y nombres en minúsculas a 'Angels Share'."""
+    text = clean_text(value)
+    if text and " " not in text and "-" in text:
+        text = text.replace("-", " ")
+    return text.title() if text.islower() else text
+
+
+TRAILING_YEAR_RE = re.compile(r"\s+(1[7-9]\d\d|20\d\d)$")
+
+
+def strip_suffix(text: str, suffix: str) -> str:
+    if suffix and text.lower().endswith(" " + suffix.lower()) and len(text) > len(suffix) + 1:
+        return text[: -len(suffix)].rstrip(" -")
+    return text
+
+
+def clean_perfume_name(name: str, brand: str, concentration: str) -> str:
+    """Parfumo concatena a veces 'Nombre Marca Año Concentración'; se deja solo el nombre."""
+    name = strip_suffix(name, concentration)
+    name = TRAILING_YEAR_RE.sub("", name)
+    return strip_suffix(name, brand)
 
 
 def parse_number(value: object) -> float | None:
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        number = float(value)
+        return number if math.isfinite(number) else None
     text = clean_text(value).replace(" ", "")
     if not text:
         return None
@@ -159,23 +239,35 @@ def parse_number(value: object) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def parse_votes(value: object) -> int:
-    text = re.sub(r"[^0-9]", "", clean_text(value))
-    return int(text) if text else 0
-
-
-def parse_notes(value: object) -> list[str]:
+def parse_tokens(value: object) -> list[str]:
+    """Acepta listas/arrays (Parquet) o texto separado por comas (CSV). Devuelve tokens únicos."""
+    if is_missing(value):
+        return []
+    raw: Iterable[object]
+    if isinstance(value, (list, tuple, np.ndarray)):
+        raw = value
+    else:
+        text = clean_text(value).strip("[]")
+        raw = NOTE_SPLIT_RE.split(text)
     seen: dict[str, None] = {}
-    for raw in NOTE_SPLIT_RE.split(clean_text(value).lower()):
-        note = WS_RE.sub(" ", raw).strip(" .'\"")
-        if note not in INVALID_NOTES and len(note) <= 60:
-            seen.setdefault(note, None)
+    for item in raw:
+        token = WS_RE.sub(" ", clean_text(item).lower()).strip(" .'\"")
+        if token not in INVALID_TOKENS and len(token) <= 60:
+            seen.setdefault(token, None)
     return list(seen)
 
 
-def slugify(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+def stable_id(*parts: object) -> str:
+    """ID corto y estable (base36 de 40 bits de SHA-1), usado como clave en localStorage."""
+    key = "|".join(clean_text(p).lower() for p in parts)
+    number = int.from_bytes(hashlib.sha1(key.encode()).digest()[:5], "big")
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    out = ""
+    while True:
+        number, rem = divmod(number, 36)
+        out = digits[rem] + out
+        if number == 0:
+            return out
 
 
 def build_features(row: pd.Series, accord_cols: list[str]) -> dict[str, float]:
@@ -186,44 +278,45 @@ def build_features(row: pd.Series, accord_cols: list[str]) -> dict[str, float]:
         features[key] = max(features.get(key, 0.0), weight)
 
     for tier, weight in PYRAMID_WEIGHTS.items():
-        if tier in row.index:
-            for note in parse_notes(row[tier]):
-                put(f"n:{note}", weight)
+        for note in parse_tokens(row[tier]):
+            put(f"n:{note}", weight)
 
     accords: list[str] = []
     for col in accord_cols:
-        accords.extend(parse_notes(row[col]))
-    if "accords" in row.index:
-        accords.extend(parse_notes(row["accords"]))
+        accords.extend(parse_tokens(row[col]))
+    accords.extend(parse_tokens(row["accords"]))
     for rank, accord in enumerate(dict.fromkeys(accords)):
-        put(f"a:{accord}", ACCORD_WEIGHT * max(0.2, 1.0 - ACCORD_DECAY * rank))
+        put(f"a:{accord}", ACCORD_WEIGHT * max(ACCORD_FLOOR, 1.0 - ACCORD_DECAY * rank))
     return features
 
 
-def run(input_path: Path, output_path: Path, min_votes: int) -> None:
-    raw = read_csv(input_path)
+def run(input_path: Path, output_path: Path, min_votes: int, max_mb: float) -> None:
+    raw = read_input(input_path)
     print(f"[1/6] Leídas {len(raw):,} filas y {raw.shape[1]} columnas de {input_path.name}")
 
     df, dropped = select_columns(raw)
+    del raw
     print(f"[2/6] Columnas descartadas por minimización ({len(dropped)}): {', '.join(dropped) or '-'}")
 
     df["name"] = df["name"].map(pretty_name)
     df["brand"] = df["brand"].map(pretty_name)
-    df["votes"] = df["votes"].map(parse_votes)
-    df["rating"] = df["rating"].map(parse_number) if "rating" in df else None
-    df["year"] = df["year"].map(parse_number) if "year" in df else None
-    df["gender"] = (
-        df["gender"].map(lambda g: GENDER_MAP.get(clean_text(g).lower())) if "gender" in df else None
-    )
+    df["concentration"] = df["concentration"].map(clean_text)
+    df["name"] = [clean_perfume_name(n, b, c) for n, b, c in zip(df["name"], df["brand"], df["concentration"])]
+    df["votes"] = df["votes"].map(parse_number).fillna(0).astype(int)
+    df["rating"] = df["rating"].map(parse_number)
+    df["year"] = df["year"].map(parse_number)
     df = df[(df["name"] != "") & (df["brand"] != "")]
 
     before = len(df)
     df = df[df["votes"] >= min_votes]
     print(f"[3/6] Filtro de confianza (>= {min_votes} votos): {before:,} -> {len(df):,}")
 
+    # Un mismo nombre puede corresponder a relanzamientos de años distintos: solo se quitan
+    # duplicados exactos (marca + nombre + año + concentración), conservando el más votado.
     df = (
         df.sort_values("votes", ascending=False)
-        .assign(_key=lambda d: d["brand"].str.lower() + "|" + d["name"].str.lower())
+        .assign(_key=lambda d: d["brand"].str.lower() + "|" + d["name"].str.lower() + "|"
+                + d["year"].astype(str) + "|" + d["concentration"].str.lower())
         .drop_duplicates("_key")
         .drop(columns="_key")
         .reset_index(drop=True)
@@ -231,80 +324,103 @@ def run(input_path: Path, output_path: Path, min_votes: int) -> None:
 
     accord_cols = [c for c in df.columns if c.startswith("accord_")]
     feature_dicts = [build_features(row, accord_cols) for _, row in df.iterrows()]
-    has_features = np.array([bool(f) for f in feature_dicts])
-    df = df[has_features].reset_index(drop=True)
+    keep = np.array([bool(f) for f in feature_dicts])
+    df = df[keep].reset_index(drop=True)
     feature_dicts = [f for f in feature_dicts if f]
     if df.empty:
         raise SystemExit("No quedó ningún perfume tras la limpieza. Revisa --min-votes y las columnas.")
 
     vectorizer = DictVectorizer(sparse=True, sort=True)
-    matrix = normalize(vectorizer.fit_transform(feature_dicts), norm="l2", axis=1).tocsr()
+    matrix = vectorizer.fit_transform(feature_dicts).tocsr()
     vocab = vectorizer.get_feature_names_out().tolist()
-    print(f"[4/6] Matriz {matrix.shape[0]:,} x {matrix.shape[1]:,} con {matrix.nnz:,} valores no nulos")
+    n_notes = sum(1 for t in vocab if t.startswith("n:"))
+    n_accords = len(vocab) - n_notes
+    print(f"[4/6] Matriz {matrix.shape[0]:,} x {matrix.shape[1]:,} ({n_notes:,} notas, {n_accords} acordes), "
+          f"{matrix.nnz:,} valores no nulos")
 
-    max_log = math.log1p(int(df["votes"].max()))
+    brands = sorted(df["brand"].unique().tolist(), key=str.lower)
+    brand_index = {b: i for i, b in enumerate(brands)}
+    concentrations = sorted(c for c in df["concentration"].unique().tolist() if c)
+    concentration_index = {c: i for i, c in enumerate(concentrations)}
     used_ids: set[str] = set()
-    perfumes = []
+    perfumes: list[list[object]] = []
     for idx, row in df.iterrows():
-        base_id = slugify(f"{row['brand']}-{row['name']}") or f"perfume-{idx}"
-        pid, n = base_id, 2
+        year = row["year"]
+        year_out = int(year) if year is not None and not pd.isna(year) and 1700 <= year <= 2100 else None
+        rating = row["rating"]
+        rating_out = (round(float(rating), 1)
+                      if rating is not None and not pd.isna(rating) and 0 <= rating <= RATING_SCALE else None)
+
+        pid = stable_id(row["brand"], row["name"], year_out, row["concentration"])
+        salt = 1
         while pid in used_ids:
-            pid, n = f"{base_id}-{n}", n + 1
+            pid = stable_id(row["brand"], row["name"], year_out, row["concentration"], salt)
+            salt += 1
         used_ids.add(pid)
 
         start, end = matrix.indptr[idx], matrix.indptr[idx + 1]
-        year = row.get("year")
-        rating = row.get("rating")
-        perfumes.append({
-            "id": pid,
-            "name": row["name"],
-            "brand": row["brand"],
-            "year": int(year) if year is not None and not pd.isna(year) and 1700 <= year <= 2100 else None,
-            "gender": row.get("gender") if isinstance(row.get("gender"), str) else None,
-            "rating": round(float(rating), 2) if rating is not None and not pd.isna(rating) and 0 <= rating <= 5 else None,
-            "votes": int(row["votes"]),
-            "pop": round(math.log1p(int(row["votes"])) / max_log, WEIGHT_DECIMALS) if max_log > 0 else 0.0,
-            "v": {
-                "i": matrix.indices[start:end].tolist(),
-                "w": np.round(matrix.data[start:end], WEIGHT_DECIMALS).tolist(),
-            },
-        })
-    print("[5/6] Popularidad amortiguada calculada con ln(1 + votos)")
+        weights = np.rint(matrix.data[start:end] * WEIGHT_SCALE).astype(int)
+        perfumes.append([
+            pid,
+            row["name"],
+            brand_index[row["brand"]],
+            concentration_index.get(row["concentration"]),
+            year_out,
+            rating_out,
+            int(row["votes"]),
+            matrix.indices[start:end].tolist(),
+            weights.tolist(),
+        ])
+    print(f"[5/6] {len(perfumes):,} perfumes de {len(brands):,} marcas codificados como tuplas")
 
     db = {
         "version": SCHEMA_VERSION,
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "license": LICENSE,
         "source": SOURCE,
+        "sourceUrl": SOURCE_URL,
+        "ratingScale": RATING_SCALE,
+        "weightScale": WEIGHT_SCALE,
         "weights": {**PYRAMID_WEIGHTS, "accord": ACCORD_WEIGHT},
+        "fields": ["id", "name", "brand", "concentration", "year", "rating", "votes", "i", "w"],
         "vocab": vocab,
+        "brands": brands,
+        "concentrations": concentrations,
         "perfumes": perfumes,
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8") as fh:
         json.dump(db, fh, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    size_mb = output_path.stat().st_size / 1_048_576
-    print(f"[6/6] Exportados {len(perfumes):,} perfumes a {output_path} ({size_mb:.2f} MB)")
-    if size_mb > 25:
-        print("AVISO: Cloudflare Pages no sirve archivos de más de 25 MB. Sube --min-votes.", file=sys.stderr)
+    size_mb = output_path.stat().st_size / 1_000_000
+    print(f"[6/6] Exportado {output_path} ({size_mb:.2f} MB)")
+    if size_mb > max_mb:
+        output_path.unlink()
+        raise SystemExit(f"El JSON pesa {size_mb:.2f} MB, por encima del límite de {max_mb} MB. "
+                         "Sube --min-votes y vuelve a ejecutar.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--input", type=Path, help="CSV de Kaggle (por defecto: primer .csv en raw_data/)")
+    parser.add_argument("--input", type=Path,
+                        help="Archivo de entrada (por defecto: primer .parquet/.jsonl/.csv en raw_data/)")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Ruta del JSON de salida")
     parser.add_argument("--min-votes", type=int, default=30, help="Votos mínimos para incluir un perfume")
+    parser.add_argument("--max-mb", type=float, default=2.5, help="Tamaño máximo permitido del JSON (MB)")
+    parser.add_argument("--download", action="store_true",
+                        help=f"Descarga y verifica {HF_REPO}@{HF_REVISION[:7]} en raw_data/ antes de procesar")
     args = parser.parse_args()
 
     input_path = args.input
+    if args.download and input_path is None:
+        input_path = download_dataset(DEFAULT_RAW_DIR)
     if input_path is None:
-        candidates = sorted(DEFAULT_RAW_DIR.glob("*.csv"))
+        candidates = [p for ext in ("*.parquet", "*.jsonl", "*.csv") for p in sorted(DEFAULT_RAW_DIR.glob(ext))]
         if not candidates:
-            raise SystemExit(f"No hay archivos .csv en {DEFAULT_RAW_DIR}. Descarga el dataset de Kaggle ahí.")
+            raise SystemExit(f"No hay datos en {DEFAULT_RAW_DIR}. Revisa las instrucciones del README.")
         input_path = candidates[0]
     if not input_path.is_file():
         raise SystemExit(f"No existe el archivo {input_path}")
-    run(input_path, args.output, args.min_votes)
+    run(input_path, args.output, args.min_votes, args.max_mb)
 
 
 if __name__ == "__main__":

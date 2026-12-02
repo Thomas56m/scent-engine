@@ -1,4 +1,4 @@
-import { PerfumeDbSchema, type PerfumeDb } from './schema'
+import { hydrate, PerfumeDbSchema, type PerfumeDb } from './schema'
 
 export type DbState =
   | { status: 'loading' }
@@ -33,5 +33,5 @@ export async function loadDb(signal?: AbortSignal): Promise<DbState> {
       message: issue ? `${issue.path.join('.')}: ${issue.message}` : 'Esquema inválido.',
     }
   }
-  return { status: 'ready', db: parsed.data }
+  return { status: 'ready', db: hydrate(parsed.data) }
 }

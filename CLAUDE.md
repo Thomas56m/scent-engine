@@ -49,18 +49,33 @@ publica en Cloudflare Pages.
 
 ## Licencia y atribución de datos
 
-- El dataset proviene del Fragrantica.com Fragrance Dataset (Kaggle) bajo **CC BY-NC-SA 4.0**.
-- La atribución debe estar visible en la interfaz y en el README. Uso no comercial: no añadir
-  monetización, anuncios ni afiliados. Los datos derivados (`perfumes_db.json`) se distribuyen bajo
-  la misma licencia.
-- El pipeline minimiza datos: descarta textos editoriales, reseñas, URLs de fotos y de fichas.
+- Fuente: comunidad de Parfumo, recopilado por Olga G., publicado por TidyTuesday (2024-12-10) y en
+  Hugging Face como `junyeong-nero/perfume-dataset`. El pipeline lo descarga fijado a un commit y
+  verifica su SHA-256 (`HF_REVISION` y `HF_SHA256` en `build_dataset.py`). Si cambias de fuente o de
+  commit, actualiza esas constantes, el README y la atribución de la interfaz.
+- El espejo declara licencia `unknown`; por prudencia los datos derivados (`perfumes_db.json`) se
+  distribuyen bajo **CC BY-NC-SA 4.0**. Uso no comercial: no añadir monetización, anuncios ni
+  afiliados. La atribución debe estar visible en la interfaz (pie de `App.tsx`) y en el README.
+- El código del repositorio es MIT (`LICENSE`). La licencia MIT no cubre los datos.
+- El pipeline minimiza datos: descarta reseñas, descripciones editoriales, URLs (fichas e imágenes),
+  perfumistas y metadatos del crawler. El JSON final no debe contener URLs externas.
+- Las calificaciones están en la escala original de Parfumo (0 a 10, `ratingScale`). No convertirlas
+  a otra escala sin indicarlo (Ley 1480: información veraz).
+
+## Formato de `perfumes_db.json` (esquema v2)
+
+- Tuplas `[id, nombre, marca, concentración, año, rating, votos, índices, pesos]`, con marcas y
+  concentraciones en diccionarios y pesos enteros (peso × 100). Debe pesar menos de 2,5 MB: el
+  pipeline aborta si se supera.
+- `web/src/lib/schema.ts` valida el formato y lo hidrata (normalización L2 y popularidad). Cualquier
+  cambio de formato exige subir `version`, actualizar el esquema zod y un commit con `!`.
 
 ## Comandos
 
 ```bash
 # Pipeline
 cd pipeline && python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt && python build_dataset.py
+pip install -r requirements.txt && python build_dataset.py --download
 
 # Web
 cd web && npm ci

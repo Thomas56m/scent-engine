@@ -8,7 +8,8 @@ import { clearAllData, loadCollection, saveCollection } from './lib/storage'
 const MAX_QUERY_LENGTH = 80
 
 function label(p: Perfume): string {
-  return p.year ? `${p.name} (${p.year})` : p.name
+  const details = [p.concentration, p.year].filter(Boolean).join(', ')
+  return details ? `${p.name} (${details})` : p.name
 }
 
 export default function App() {
@@ -172,7 +173,15 @@ export default function App() {
             mencionadas.
           </p>
           <p>
-            Datos derivados del Fragrantica.com Fragrance Dataset (Kaggle), bajo licencia{' '}
+            Datos de la comunidad de{' '}
+            <a className="underline" href="https://www.parfumo.com/" target="_blank" rel="noopener noreferrer">
+              Parfumo
+            </a>
+            , recopilados por Olga G. y publicados por TidyTuesday (2024-12-10) y en{' '}
+            <a className="underline" href="https://huggingface.co/datasets/junyeong-nero/perfume-dataset" target="_blank" rel="noopener noreferrer">
+              Hugging Face
+            </a>
+            . Los datos derivados se comparten bajo licencia{' '}
             <a className="underline" href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">
               CC BY-NC-SA 4.0
             </a>

@@ -3,6 +3,7 @@
 [![CI](https://github.com/Thomas56m/scent-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Thomas56m/scent-engine/actions/workflows/ci.yml)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
 ![Zero Backend](https://img.shields.io/badge/backend-none-2ea44f)
+![Code: MIT](https://img.shields.io/badge/code-MIT-blue)
 ![Data: CC BY-NC-SA 4.0](https://img.shields.io/badge/data-CC%20BY--NC--SA%204.0-lightgrey)
 
 Recomendador de perfumes que corre entero en el navegador. Le dices qué perfumes tienes y te sugiere
@@ -26,22 +27,31 @@ Scent Engine ataca ambos puntos con un modelo de contenido (notas y acordes) en 
 interacciones, con la popularidad amortiguada en escala logarítmica y con un filtro explícito de
 redundancia.
 
+| Base de datos generada | |
+| --- | --- |
+| Perfumes vectorizados | 11 205 (con al menos 30 votos) |
+| Notas olfativas únicas | 2 771 |
+| Acordes | 21 |
+| Marcas | 885 |
+| Valores no nulos | 144 024 (12,9 por perfume) |
+| Tamaño de `perfumes_db.json` | 1,75 MB (límite del pipeline: 2,5 MB) |
+
 ## Arquitectura
 
 ```mermaid
 flowchart LR
-    A[(CSV de Kaggle<br/>Fragrantica)] --> B
+    A[(Parquet de Hugging Face<br/>Parfumo · 42 095 registros)] --> B
 
     subgraph P["/pipeline · Python (offline)"]
         B[Limpieza y minimización<br/>pandas] --> C[Ponderación piramidal<br/>+ acordes]
-        C --> D[Vectorización dispersa + L2<br/>scikit-learn]
-        D --> E[Popularidad logarítmica]
+        C --> D[Vectorización dispersa<br/>scikit-learn]
+        D --> E[Codificación compacta<br/>diccionarios + tuplas]
     end
 
-    E --> F[/perfumes_db.json<br/>vocabulario + índices y pesos/]
+    E --> F[/perfumes_db.json<br/>1,75 MB/]
 
     subgraph W["/web · navegador del usuario"]
-        G[Validación con zod] --> H[Motor matemático<br/>coseno · penalización · MMR]
+        G[Validación con zod<br/>+ normalización L2<br/>+ popularidad log] --> H[Motor matemático<br/>coseno · penalización · MMR]
         H --> I[UI React]
         I <--> J[(localStorage)]
     end
@@ -50,10 +60,24 @@ flowchart LR
     W -.build estático.-> K[Cloudflare Pages<br/>CDN + cabeceras de seguridad]
 ```
 
-El trabajo pesado (limpiar el CSV completo y vectorizarlo) ocurre una sola vez, fuera de línea. El
-resultado es un JSON estático con vectores dispersos: cada perfume guarda solo los índices de las
-notas que tiene y su peso (`{"i": [3, 17, 42], "w": [0.49, 0.35, 0.21]}`), lo que mantiene el archivo
-pequeño. El navegador descarga ese archivo, lo valida y hace todos los cálculos localmente.
+El trabajo pesado (limpiar los 42 095 registros y vectorizarlos) ocurre una sola vez, fuera de línea.
+El resultado es un JSON estático y compacto. Las marcas y concentraciones van en diccionarios, y cada
+perfume es una tupla posicional que guarda solo los índices de las notas que tiene y su peso entero
+(peso × 100):
+
+```jsonc
+// [id, nombre, marca, concentración, año, rating (0-10), votos, índices del vocabulario, pesos]
+["9ky42shb", "Million", 695, 60, 2008, 6.7, 2633,
+ [9, 13, 17, 18, 19, 84, 627, 1474, 1938, 2129, 2196],
+ [48, 64, 72, 80, 56, 140, 100, 140, 60, 60, 100]]
+```
+
+Aquí `140` corresponde a notas de fondo (ámbar, cuero), `100` a notas de corazón, `60` a notas de
+salida y `48`–`80` a los cinco acordes principales según su posición.
+
+El navegador descarga ese archivo, lo valida con zod, normaliza cada vector (L2), calcula la
+popularidad y hace todos los cálculos localmente. Validar y cargar los 11 205 perfumes toma unos
+40 ms y cada recomendación unos 10 ms.
 
 ## El algoritmo
 
@@ -69,7 +93,7 @@ w_{\text{salida}} = 0.6,\quad w_{\text{corazón}} = 1.0,\quad w_{\text{fondo}} =
 $$
 
 Los acordes principales se añaden con peso decreciente según su posición
-($0.8 \cdot \max(0.2,\ 1 - 0.1\,r)$). Luego cada vector se normaliza:
+($0.8 \cdot \max(0.2,\ 1 - 0.1\,r)$). Al cargar el archivo, cada vector se normaliza:
 $\mathbf{v}_p = \mathbf{x}_p / \lVert \mathbf{x}_p \rVert_2$.
 
 ### 2. Perfil del usuario y afinidad
@@ -93,10 +117,12 @@ $$
 \quad \gamma = 0.35
 $$
 
-Con votos en escala lineal, un perfume con 30 000 votos pesaría 100 veces más que uno con 300. En
-escala logarítmica la diferencia del divisor es 1.35 frente a 1.19: los superventas pierden su
-ventaja automática pero la afinidad sigue mandando. El pipeline exige además un mínimo de 30 votos
-para que las notas de cada perfume tengan un respaldo razonable.
+Con votos en escala lineal, el perfume más votado del dataset (2 732 votos) pesaría 91 veces más que
+uno con 30. En escala logarítmica el divisor queda en 1,35 frente a 1,15: los superventas pierden su
+ventaja automática pero la afinidad sigue mandando. Con una colección de prueba (Invictus y 1 Million
+de Paco Rabanne), el promedio de votos de las diez recomendaciones baja de 121 con $\gamma = 0$ a 78
+con $\gamma = 0.35$. El pipeline exige además un mínimo de 30 votos para que las notas de cada
+perfume tengan un respaldo razonable.
 
 ### 4. Filtro anti-redundancia por similitud de coseno
 
@@ -125,8 +151,8 @@ La implementación está en [`web/src/lib/engine.ts`](web/src/lib/engine.ts) y e
 | Almacenamiento local | La colección vive en `localStorage` bajo claves versionadas. El botón "Borrar mis datos" elimina todo lo que la app guardó. |
 | Cabeceras HTTP estrictas | [`web/public/_headers`](web/public/_headers) aplica en Cloudflare Pages una CSP con `default-src 'none'` y sin `unsafe-inline` ni `unsafe-eval`, HSTS de 2 años, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` restrictiva y COOP/CORP `same-origin`. |
 | Validación con zod | El dataset y todo lo leído de `localStorage` pasan por esquemas `z.strictObject` con límites de longitud, rango y coherencia de índices. Un dato inválido se descarta completo. |
-| Minimización de datos | El pipeline trabaja con una lista blanca de columnas. Descarta textos editoriales, reseñas de usuarios, URLs de fotos y de fichas, y limpia HTML y enlaces residuales. |
-| Cadena de suministro | `npm ci` con lockfile, workflow de CI con permisos de solo lectura y sin source maps en producción. |
+| Minimización de datos | El pipeline trabaja con una lista blanca de columnas. De las 18 columnas de origen descarta 8 (`description`, `reviews`, `source_url`, `perfumer`, metadatos del crawler) y limpia HTML y enlaces residuales en el resto. El JSON final no contiene ninguna URL externa. |
+| Cadena de suministro | Dataset fijado a un commit de Hugging Face con verificación SHA-256, `npm ci` con lockfile, workflow de CI con permisos de solo lectura y sin source maps en producción. |
 
 ### Cumplimiento normativo
 
@@ -136,9 +162,12 @@ La implementación está en [`web/src/lib/engine.ts`](web/src/lib/engine.ts) y e
 - **Ley 1480 de 2011 (Estatuto del Consumidor).** Las recomendaciones se presentan como
   orientativas, sin precios, sin enlaces de afiliado y sin sugerir relación comercial con las marcas,
   para no inducir a error al usuario.
-- **Licencia de los datos.** El dataset de origen se distribuye bajo
-  [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). La atribución es visible en
-  la interfaz, el proyecto es no comercial y `perfumes_db.json` se comparte bajo la misma licencia.
+- **Licencia de los datos.** El espejo de Hugging Face declara la licencia como `unknown` y el
+  dataset original de Kaggle ya no está disponible. Por prudencia, los datos derivados
+  (`perfumes_db.json`) se comparten bajo
+  [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), la misma licencia que la
+  autora original usa en su dataset equivalente de Fragrantica. El proyecto es no comercial y la
+  atribución es visible en la interfaz. El código es MIT (ver [`LICENSE`](LICENSE)).
 
 ## Ejecutar en local
 
@@ -153,16 +182,17 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Descarga el [Fragrantica.com Fragrance Dataset](https://www.kaggle.com/datasets/olgagmiufana1/fragrantica-com-fragrance-dataset)
-de Kaggle y coloca el CSV en `pipeline/raw_data/` (la carpeta está ignorada por Git). Después:
-
 ```bash
-python build_dataset.py                                   # usa el primer .csv de raw_data/
-python build_dataset.py --input raw_data/fra_cleaned.csv --min-votes 50
+python build_dataset.py --download        # descarga, verifica y procesa
+python build_dataset.py --min-votes 50    # reprocesa lo que ya está en raw_data/
 ```
 
-El script detecta separador y codificación, informa qué columnas descartó y escribe
-`web/public/data/perfumes_db.json`.
+`--download` obtiene `data.parquet` de
+[`junyeong-nero/perfume-dataset`](https://huggingface.co/datasets/junyeong-nero/perfume-dataset)
+en un commit fijo, comprueba su SHA-256 y lo guarda en `pipeline/raw_data/` (ignorada por Git).
+El script también acepta otros archivos Parquet, JSONL o CSV con `--input`. Informa qué columnas
+descartó y aborta si el JSON resultante supera 2,5 MB (`--max-mb`). Con la misma entrada, la salida
+es idéntica salvo por la fecha de generación.
 
 ### 2. Aplicación web
 
@@ -192,22 +222,31 @@ El archivo `_headers` se copia a `dist/` automáticamente.
 ```
 scent-engine/
 ├── .github/workflows/ci.yml   # typecheck, lint y build en cada push/PR a main
+├── LICENSE                    # MIT (código)
 ├── pipeline/
-│   ├── build_dataset.py       # ETL: CSV -> vectores dispersos ponderados
+│   ├── build_dataset.py       # ETL: Parquet -> vectores dispersos ponderados
 │   ├── requirements.txt
-│   └── raw_data/              # CSV de Kaggle (ignorado por Git)
+│   └── raw_data/              # datos crudos de Hugging Face (ignorado por Git)
 └── web/
     ├── public/
     │   ├── _headers           # CSP, HSTS y demás cabeceras
     │   └── data/              # perfumes_db.json
     └── src/
         ├── lib/engine.ts      # coseno, penalización de popularidad, MMR
-        ├── lib/schema.ts      # esquemas zod del dataset
+        ├── lib/schema.ts      # esquema zod del formato v2 e hidratación
         ├── lib/storage.ts     # localStorage validado
         └── App.tsx
 ```
 
-## Créditos
+## Créditos y licencias
 
-Datos: Fragrantica.com Fragrance Dataset, publicado en Kaggle bajo CC BY-NC-SA 4.0. Este proyecto no
-está afiliado a Fragrantica ni a ninguna de las marcas mencionadas.
+- **Datos:** comunidad de [Parfumo](https://www.parfumo.com/). Recopilados por
+  [Olga G.](https://www.kaggle.com/olgagmiufana1), curados por Nicolas Foss para
+  [TidyTuesday 2024-12-10](https://github.com/rfordatascience/tidytuesday/tree/main/data/2024/2024-12-10)
+  y publicados en Hugging Face como
+  [`junyeong-nero/perfume-dataset`](https://huggingface.co/datasets/junyeong-nero/perfume-dataset).
+  Los datos derivados se distribuyen bajo CC BY-NC-SA 4.0.
+- **Código:** licencia [MIT](LICENSE).
+
+Este proyecto no está afiliado a Parfumo ni a ninguna de las marcas mencionadas. Las calificaciones
+se muestran en la escala original de Parfumo (0 a 10).
